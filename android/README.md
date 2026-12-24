@@ -1,21 +1,17 @@
-# App Android — Nexo BLE PoC (Sprint 4)
+# App Android — Nexo BLE **0.2.0** (Field Ready)
 
-Proyecto mínimo en **Kotlin + Jetpack Compose** con la identidad visual oficial de **Nexo** (`#0B132B` / `#00C2A8`), diseñado para validar el **Riesgo #1** en teléfonos reales antes de construir la app completa (Sprint 5).
+Proyecto en **Kotlin + Jetpack Compose** compatible con **Android Studio 2023.2 (Iguana)** (`AGP 8.3.2`, `Gradle 8.4`, `Kotlin 1.9.22`, `compileSdk 34`).
 
-## Qué incluye esta prueba de concepto
-1. **Escáner BLE:** lista dispositivos cercanos en vivo con `RSSI`, `mac_hash` (SHA-256), conteo de detecciones y heurística **MAC estable vs. MAC aleatoria rotativa**.
-2. **Lectura de batería GATT (`C.3`):** consulta la característica oficial `0x180F / 0x2A19` en dispositivos que la expongan.
-3. **Exportación CSV:** guarda hasta 3,000 lecturas de campo para comparar con nuestro simulador.
-4. **Radar Hot/Cold (`D.7`):** indicador circular dinámico en vivo con *sliders* para calibrar **`TxPower`** y el factor ambiental **`n`** en interiores vs. calle.
-5. **Desafío-Respuesta (`C.2`):** prueba local con código temporal `NEXO-XXXXXX`.
+## Mejoras de `0.2.0` (basadas en la prueba real en calle)
+1. **Foreground Service (`NexoAntennaService`):** notificación persistente para evitar cierres agresivos de **Android / HONOR MagicOS** al apagar la pantalla.
+2. **GPS real (`LocationManager`):** adjunta `lat`, `lon` y `precision_gps` sin depender de Google Play Services.
+3. **Persistencia local en disco (`FieldStore`):** guarda en `filesDir/exports/nexo_field_v2.csv` resúmenes cada **60 s** (1 fila por `mac_hash` con **mediana de `RSSI`** y conteo de muestras, **sin nombres personales**).
+4. **Throttling de UI (1 vez/seg)** y modo **`BALANCED`** en segundo plano (`LOW_LATENCY` solo en pestaña **Radar Hot/Cold**).
+5. **Radar suavizado:** mediana móvil de 5 muestras para evitar saltos de `±13 dB`.
+6. **Exportación CSV real (`FileProvider`)** sin el corte de `40,000` bytes + botón **Limpiar** para evitar duplicados.
 
-## Cómo abrirlo y probarlo en tu teléfono real (15 minutos)
-1. Abre **Android Studio** → **Open** → selecciona `C:\Users\guess\.gemini\antigravity\scratch\nexo\android`.
-2. Espera a que termine **Gradle Sync** (la primera vez descargará dependencias de Android/Compose).
-3. En tu teléfono Android: activa **Opciones de desarrollador** y **Depuración USB** y conéctalo por cable.
-4. Presiona **Run (▶)** en Android Studio.
-5. **Protocolo sugerido de campo:**
-   - Prueba con **2–3 dispositivos reales** (audífonos, bocina, reloj).
-   - Anota cuántos muestran **`MAC estable`** vs **`MAC rotativa`**.
-   - Coloca el dispositivo a **1 metro** y ajusta `TxPower` para calibrar el radar **Hot/Cold**.
-   - Camina a **5 m, 10 m y 20 m** (interior y exterior) y exporta el **CSV** para ajustar las constantes del backend.
+## Cómo instalarlo en tu móvil
+1. Abre `C:\Users\guess\.gemini\antigravity\scratch\nexo\android` en **Android Studio**.
+2. Pulsa **Sync** (`↻`) y luego **Run (▶)** con tu teléfono conectado.
+3. Acepta permisos de **Bluetooth**, **Ubicación** y **Notificaciones**.
+4. *(Tip HONOR)* En *Ajustes → Batería → Inicio de aplicaciones*, pon **Nexo BLE 0.2** en **Manual** con **Ejecutar en segundo plano** activo.
