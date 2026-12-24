@@ -28,6 +28,7 @@ postgres_data/
 *.db-journal
 *.db-wal
 *.db-shm
+simulator/field_data_*/
 
 # --- SO / Editores ---
 .DS_Store
