@@ -1,0 +1,35 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.coverage
+
+# --- Variables de entorno / Secretos ---
+.env
+.env.*
+!.env.example
+
+# --- Android / Kotlin / Gradle ---
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/*.iml
+android/.idea/
+*.jks
+*.keystore
+
+# --- Docker / Datos locales ---
+postgres_data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# --- SO / Editores ---
+.DS_Store
+Thumbs.db
+*.log

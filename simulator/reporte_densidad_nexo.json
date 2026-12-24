@@ -1,0 +1,221 @@
+{
+  "benchmark_worker": {
+    "lecturas": 5246,
+    "tiempo_worker_optimizado_s": 0.451,
+    "tiempo_anterior_s": 10.0,
+    "mejora_velocidad_x": 22.2,
+    "stats": {
+      "status": "OK",
+      "leidos": 5246,
+      "ventanas": 5199,
+      "insertados": 5199,
+      "omitidos_duplicado": 0,
+      "eliminados_fifo": 3359,
+      "descartados_ruido": 0,
+      "outliers_descartados": 0,
+      "macs_afectadas": 184
+    }
+  },
+  "barrido_densidad": [
+    {
+      "escenario": "Oaxaca_Compacta",
+      "voluntarios": 25,
+      "lecturas_30d": 4108,
+      "hitos": {
+        "dia_7": {
+          "global_pct": 15.6,
+          "corredor_pct": 23.0,
+          "fresco_3d_pct": 15.4,
+          "corredor_fresco_3d_pct": 23.0
+        },
+        "dia_14": {
+          "global_pct": 15.6,
+          "corredor_pct": 23.0,
+          "fresco_3d_pct": 15.6,
+          "corredor_fresco_3d_pct": 23.0
+        },
+        "dia_30": {
+          "global_pct": 15.6,
+          "corredor_pct": 23.0,
+          "fresco_3d_pct": 11.6,
+          "corredor_fresco_3d_pct": 17.3
+        }
+      }
+    },
+    {
+      "escenario": "Oaxaca_Compacta",
+      "voluntarios": 50,
+      "lecturas_30d": 9983,
+      "hitos": {
+        "dia_7": {
+          "global_pct": 27.4,
+          "corredor_pct": 40.7,
+          "fresco_3d_pct": 27.4,
+          "corredor_fresco_3d_pct": 40.7
+        },
+        "dia_14": {
+          "global_pct": 27.4,
+          "corredor_pct": 40.7,
+          "fresco_3d_pct": 27.4,
+          "corredor_fresco_3d_pct": 40.7
+        },
+        "dia_30": {
+          "global_pct": 27.4,
+          "corredor_pct": 40.7,
+          "fresco_3d_pct": 24.0,
+          "corredor_fresco_3d_pct": 36.7
+        }
+      }
+    },
+    {
+      "escenario": "Oaxaca_Compacta",
+      "voluntarios": 100,
+      "lecturas_30d": 20476,
+      "hitos": {
+        "dia_7": {
+          "global_pct": 44.6,
+          "corredor_pct": 63.3,
+          "fresco_3d_pct": 44.6,
+          "corredor_fresco_3d_pct": 63.3
+        },
+        "dia_14": {
+          "global_pct": 44.6,
+          "corredor_pct": 63.3,
+          "fresco_3d_pct": 44.4,
+          "corredor_fresco_3d_pct": 63.3
+        },
+        "dia_30": {
+          "global_pct": 44.6,
+          "corredor_pct": 63.3,
+          "fresco_3d_pct": 39.2,
+          "corredor_fresco_3d_pct": 58.7
+        }
+      }
+    },
+    {
+      "escenario": "Oaxaca_Compacta",
+      "voluntarios": 250,
+      "lecturas_30d": 50448,
+      "hitos": {
+        "dia_7": {
+          "global_pct": 61.6,
+          "corredor_pct": 80.7,
+          "fresco_3d_pct": 61.0,
+          "corredor_fresco_3d_pct": 80.0
+        },
+        "dia_14": {
+          "global_pct": 61.6,
+          "corredor_pct": 80.7,
+          "fresco_3d_pct": 61.4,
+          "corredor_fresco_3d_pct": 80.7
+        },
+        "dia_30": {
+          "global_pct": 61.6,
+          "corredor_pct": 80.7,
+          "fresco_3d_pct": 55.0,
+          "corredor_fresco_3d_pct": 76.3
+        }
+      }
+    },
+    {
+      "escenario": "CDMX_Corredor_Central",
+      "voluntarios": 25,
+      "lecturas_30d": 5128,
+      "hitos": {
+        "dia_7": {
+          "global_pct": 20.4,
+          "corredor_pct": 27.7,
+          "fresco_3d_pct": 20.4,
+          "corredor_fresco_3d_pct": 27.7
+        },
+        "dia_14": {
+          "global_pct": 20.4,
+          "corredor_pct": 27.7,
+          "fresco_3d_pct": 20.0,
+          "corredor_fresco_3d_pct": 27.0
+        },
+        "dia_30": {
+          "global_pct": 20.4,
+          "corredor_pct": 27.7,
+          "fresco_3d_pct": 16.0,
+          "corredor_fresco_3d_pct": 22.7
+        }
+      }
+    },
+    {
+      "escenario": "CDMX_Corredor_Central",
+      "voluntarios": 50,
+      "lecturas_30d": 9091,
+      "hitos": {
+        "dia_7": {
+          "global_pct": 29.0,
+          "corredor_pct": 39.0,
+          "fresco_3d_pct": 28.8,
+          "corredor_fresco_3d_pct": 39.0
+        },
+        "dia_14": {
+          "global_pct": 29.0,
+          "corredor_pct": 39.0,
+          "fresco_3d_pct": 29.0,
+          "corredor_fresco_3d_pct": 39.0
+        },
+        "dia_30": {
+          "global_pct": 29.0,
+          "corredor_pct": 39.0,
+          "fresco_3d_pct": 24.0,
+          "corredor_fresco_3d_pct": 34.3
+        }
+      }
+    },
+    {
+      "escenario": "CDMX_Corredor_Central",
+      "voluntarios": 100,
+      "lecturas_30d": 19184,
+      "hitos": {
+        "dia_7": {
+          "global_pct": 44.6,
+          "corredor_pct": 61.7,
+          "fresco_3d_pct": 44.0,
+          "corredor_fresco_3d_pct": 60.7
+        },
+        "dia_14": {
+          "global_pct": 44.6,
+          "corredor_pct": 61.7,
+          "fresco_3d_pct": 44.0,
+          "corredor_fresco_3d_pct": 60.7
+        },
+        "dia_30": {
+          "global_pct": 44.6,
+          "corredor_pct": 61.7,
+          "fresco_3d_pct": 38.6,
+          "corredor_fresco_3d_pct": 56.0
+        }
+      }
+    },
+    {
+      "escenario": "CDMX_Corredor_Central",
+      "voluntarios": 250,
+      "lecturas_30d": 47943,
+      "hitos": {
+        "dia_7": {
+          "global_pct": 63.0,
+          "corredor_pct": 83.7,
+          "fresco_3d_pct": 62.6,
+          "corredor_fresco_3d_pct": 83.0
+        },
+        "dia_14": {
+          "global_pct": 63.0,
+          "corredor_pct": 83.7,
+          "fresco_3d_pct": 62.6,
+          "corredor_fresco_3d_pct": 83.3
+        },
+        "dia_30": {
+          "global_pct": 63.0,
+          "corredor_pct": 83.7,
+          "fresco_3d_pct": 55.4,
+          "corredor_fresco_3d_pct": 77.3
+        }
+      }
+    }
+  ]
+}

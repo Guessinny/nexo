@@ -1,0 +1,249 @@
+{
+  "resumen": {
+    "voluntarios": 20,
+    "dias_simulados": 30,
+    "regiones": [
+      "Queretaro",
+      "EdoMex_CDMX",
+      "Oaxaca",
+      "CDMX"
+    ],
+    "dispositivos_ground_truth_total": 1600,
+    "dispositivos_por_ciudad": 400,
+    "tiempo_total_sim_s": 10.89
+  },
+  "datos": {
+    "total_escaneos_intentados": 12800,
+    "perdidos_doze_bateria_bt": 1523,
+    "descartados_gps_ruido": 1005,
+    "descartados_duplicado_local": 1525,
+    "senales_mac_rotativa_no_rastreables": 11338,
+    "lecturas_estables_aceptadas": 5246,
+    "por_contexto": {
+      "trayecto_ida": 1975,
+      "plaza_comida": 440,
+      "estancia_trabajo": 676,
+      "trayecto_regreso": 562,
+      "entrada_salida_escuela": 661,
+      "estancia_escuela": 330,
+      "fin_semana_periferia": 292,
+      "fin_semana_plaza": 310
+    },
+    "por_region": {
+      "Queretaro": 1054,
+      "EdoMex_CDMX": 1513,
+      "Oaxaca": 1517,
+      "CDMX": 1162
+    }
+  },
+  "worker": {
+    "status": "OK",
+    "leidos": 5246,
+    "ventanas": 4573,
+    "insertados": 3357,
+    "omitidos_duplicado": 1216,
+    "eliminados_fifo": 2114,
+    "descartados_ruido": 0,
+    "macs_afectadas": 184,
+    "tiempo_insercion_db_s": 0.14,
+    "tiempo_worker_s": 10.0,
+    "ubicaciones_depuradas_finales": 1243,
+    "macs_depuradas_unicas": 184,
+    "error_promedio_vs_ground_truth_m": 57.0
+  },
+  "cobertura_celdas_550m": {
+    "total": 101,
+    "alta": 9,
+    "media": 45,
+    "fria": 47
+  },
+  "almacenamiento_y_escala": {
+    "db_size_mb_20_usuarios_30d": 1.62,
+    "bytes_por_lectura_aprox": 324.0,
+    "proyeccion_1000_usuarios_30d_gb": 0.08,
+    "proyeccion_50000_usuarios_30d_gb": 3.96,
+    "lecturas_estimadas_50000_usuarios_dia": 437167
+  },
+  "curva_probabilidad": [
+    {
+      "dia": 1,
+      "es_fin_de_semana": false,
+      "por_ciudad": {
+        "Queretaro": {
+          "vistos_acumulado_pct": 5.8,
+          "vistos_corredor_pct": 9.5,
+          "frescos_ultimos_3d_pct": 5.8
+        },
+        "EdoMex_CDMX": {
+          "vistos_acumulado_pct": 5.8,
+          "vistos_corredor_pct": 10.5,
+          "frescos_ultimos_3d_pct": 5.8
+        },
+        "Oaxaca": {
+          "vistos_acumulado_pct": 8.5,
+          "vistos_corredor_pct": 14.5,
+          "frescos_ultimos_3d_pct": 8.5
+        },
+        "CDMX": {
+          "vistos_acumulado_pct": 5.2,
+          "vistos_corredor_pct": 9.1,
+          "frescos_ultimos_3d_pct": 5.2
+        }
+      },
+      "global": {
+        "vistos_acumulado_pct": 6.3,
+        "frescos_ultimos_3d_pct": 6.3
+      }
+    },
+    {
+      "dia": 3,
+      "es_fin_de_semana": false,
+      "por_ciudad": {
+        "Queretaro": {
+          "vistos_acumulado_pct": 6.8,
+          "vistos_corredor_pct": 11.4,
+          "frescos_ultimos_3d_pct": 6.8
+        },
+        "EdoMex_CDMX": {
+          "vistos_acumulado_pct": 6.0,
+          "vistos_corredor_pct": 10.9,
+          "frescos_ultimos_3d_pct": 6.0
+        },
+        "Oaxaca": {
+          "vistos_acumulado_pct": 9.5,
+          "vistos_corredor_pct": 15.9,
+          "frescos_ultimos_3d_pct": 9.5
+        },
+        "CDMX": {
+          "vistos_acumulado_pct": 6.2,
+          "vistos_corredor_pct": 10.9,
+          "frescos_ultimos_3d_pct": 6.2
+        }
+      },
+      "global": {
+        "vistos_acumulado_pct": 7.1,
+        "frescos_ultimos_3d_pct": 7.1
+      }
+    },
+    {
+      "dia": 7,
+      "es_fin_de_semana": false,
+      "por_ciudad": {
+        "Queretaro": {
+          "vistos_acumulado_pct": 8.2,
+          "vistos_corredor_pct": 14.1,
+          "frescos_ultimos_3d_pct": 7.5
+        },
+        "EdoMex_CDMX": {
+          "vistos_acumulado_pct": 8.8,
+          "vistos_corredor_pct": 15.9,
+          "frescos_ultimos_3d_pct": 8.0
+        },
+        "Oaxaca": {
+          "vistos_acumulado_pct": 12.0,
+          "vistos_corredor_pct": 19.5,
+          "frescos_ultimos_3d_pct": 10.8
+        },
+        "CDMX": {
+          "vistos_acumulado_pct": 8.5,
+          "vistos_corredor_pct": 14.5,
+          "frescos_ultimos_3d_pct": 8.0
+        }
+      },
+      "global": {
+        "vistos_acumulado_pct": 9.4,
+        "frescos_ultimos_3d_pct": 8.6
+      }
+    },
+    {
+      "dia": 14,
+      "es_fin_de_semana": false,
+      "por_ciudad": {
+        "Queretaro": {
+          "vistos_acumulado_pct": 10.8,
+          "vistos_corredor_pct": 18.2,
+          "frescos_ultimos_3d_pct": 10.0
+        },
+        "EdoMex_CDMX": {
+          "vistos_acumulado_pct": 9.0,
+          "vistos_corredor_pct": 16.4,
+          "frescos_ultimos_3d_pct": 7.5
+        },
+        "Oaxaca": {
+          "vistos_acumulado_pct": 13.5,
+          "vistos_corredor_pct": 21.8,
+          "frescos_ultimos_3d_pct": 10.2
+        },
+        "CDMX": {
+          "vistos_acumulado_pct": 9.2,
+          "vistos_corredor_pct": 15.9,
+          "frescos_ultimos_3d_pct": 7.0
+        }
+      },
+      "global": {
+        "vistos_acumulado_pct": 10.6,
+        "frescos_ultimos_3d_pct": 8.7
+      }
+    },
+    {
+      "dia": 21,
+      "es_fin_de_semana": false,
+      "por_ciudad": {
+        "Queretaro": {
+          "vistos_acumulado_pct": 11.2,
+          "vistos_corredor_pct": 19.1,
+          "frescos_ultimos_3d_pct": 8.0
+        },
+        "EdoMex_CDMX": {
+          "vistos_acumulado_pct": 9.2,
+          "vistos_corredor_pct": 16.8,
+          "frescos_ultimos_3d_pct": 6.5
+        },
+        "Oaxaca": {
+          "vistos_acumulado_pct": 14.0,
+          "vistos_corredor_pct": 22.7,
+          "frescos_ultimos_3d_pct": 9.5
+        },
+        "CDMX": {
+          "vistos_acumulado_pct": 9.5,
+          "vistos_corredor_pct": 16.4,
+          "frescos_ultimos_3d_pct": 6.8
+        }
+      },
+      "global": {
+        "vistos_acumulado_pct": 11.0,
+        "frescos_ultimos_3d_pct": 7.7
+      }
+    },
+    {
+      "dia": 30,
+      "es_fin_de_semana": false,
+      "por_ciudad": {
+        "Queretaro": {
+          "vistos_acumulado_pct": 11.5,
+          "vistos_corredor_pct": 19.5,
+          "frescos_ultimos_3d_pct": 6.8
+        },
+        "EdoMex_CDMX": {
+          "vistos_acumulado_pct": 9.5,
+          "vistos_corredor_pct": 17.3,
+          "frescos_ultimos_3d_pct": 6.0
+        },
+        "Oaxaca": {
+          "vistos_acumulado_pct": 15.0,
+          "vistos_corredor_pct": 24.5,
+          "frescos_ultimos_3d_pct": 9.5
+        },
+        "CDMX": {
+          "vistos_acumulado_pct": 10.0,
+          "vistos_corredor_pct": 17.3,
+          "frescos_ultimos_3d_pct": 6.5
+        }
+      },
+      "global": {
+        "vistos_acumulado_pct": 11.5,
+        "frescos_ultimos_3d_pct": 7.2
+      }
+    }
+  ]
+}

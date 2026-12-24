@@ -1,0 +1,49 @@
+# Configuración local (\$0) — Nexo Etapa 1
+# Requiere Docker Desktop con WSL 2 activo.
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: nexo_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nexo}
+      POSTGRES_USER: ${POSTGRES_USER:-nexo_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexo_dev_password}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/db/init_postgis.sql:/docker-entrypoint-initdb.d/init_postgis.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nexo_user} -d ${POSTGRES_DB:-nexo}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    container_name: nexo_api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-nexo_user}:${POSTGRES_PASSWORD:-nexo_dev_password}@db:5432/${POSTGRES_DB:-nexo}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-secret-change-in-production-32chars}
+    ports:
+      - "8000:8000"
+
+  worker:
+    build: ./backend
+    container_name: nexo_worker
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-nexo_user}:${POSTGRES_PASSWORD:-nexo_dev_password}@db:5432/${POSTGRES_DB:-nexo}
+    command: ["python", "-m", "app.worker_cli", "--loop", "3600"]
+
+volumes:
+  postgres_data:

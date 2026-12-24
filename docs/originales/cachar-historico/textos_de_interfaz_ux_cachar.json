@@ -1,0 +1,41 @@
+{
+    "app_name": "CACHAR",
+    "main_title": "Red de Localización Colaborativa",
+    "toggle_antena_label": "Antena Móvil (Contribuir a la Red)",
+    "saldo_puntos_label": "Puntos Disponibles",
+
+    // --- Módulo de Búsqueda ---
+    "search_button_extraviado": "Reportar Extraviado",
+    "search_cost_label": "Costo de Búsqueda: 100 Puntos",
+    "search_confirm_title": "¿Confirmar Búsqueda?",
+    "search_confirm_message": "Se descontarán 100 Puntos para activar la búsqueda en la red de CACHAR. ¿Desea continuar?",
+    "search_result_confidence_area": "Alta probabilidad dentro del Área de Confianza.",
+    "search_result_last_seen": "Última Ubicación Estimada",
+
+    // --- Módulo de Proximidad (Hot/Cold) ---
+    "proximity_title": "Búsqueda por Proximidad",
+    "proximity_instruction": "Muévase lentamente, el indicador le guiará al dispositivo.",
+    "proximity_status_hot": "CALIENTE (Muy Cerca)",
+    "proximity_status_cold": "FRÍO (Lejos)",
+    
+    // --- Módulo de Asistente de Propiedad (C.2) ---
+    "assistant_title_security": "Tu Privacidad, Nuestra Prioridad",
+    "assistant_security_message": "Para asegurar que sólo TÚ puedas registrar y rastrear tu dispositivo, necesitamos verificar que lo controlas. Este proceso protege tu privacidad sin guardar tu información personal en la Nube.",
+    "assistant_button_start": "Entendido, ¡Comenzar Verificación!",
+    "assistant_title_challenge": "Paso 1: Renombra tu Dispositivo Bluetooth",
+    "assistant_challenge_instruction": "Ve a los ajustes de Bluetooth de tu teléfono. Encuentra tu dispositivo y cambia su nombre por este código temporal:",
+    "assistant_button_copy_code": "Copiar Código",
+    "assistant_button_continue": "Ya Renombré el Dispositivo, ¡Continuar!",
+    "assistant_title_verification": "Verificando tu Dispositivo...",
+
+    // --- Errores y Alertas (D.4) ---
+    "error_low_points": "No tienes Puntos suficientes para esta acción. Por favor, compra un paquete o activa tu Antena Móvil.",
+    "alert_expired_title": "Alerta Activa Expirada",
+    "alert_expired_message": "Han pasado 10 días. ¿Desea extender la alerta activa para [Nombre del Dispositivo] por 100 Puntos más?",
+
+    // --- Módulo de Soporte (A.4) ---
+    "about_section_title": "Acerca de CACHAR",
+    "about_button_terms": "Términos y Condiciones del Servicio",
+    "about_button_privacy": "Política de Privacidad",
+    "about_button_contact": "Contactar a Soporte"
+}

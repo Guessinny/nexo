@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nexo Monitor — Centro de Control</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --navy: #0b132b;
+      --navy-card: #121c3a;
+      --navy-soft: #1a274d;
+      --border: #253666;
+      --teal: #00c2a8;
+      --teal-soft: rgba(0, 194, 168, 0.16);
+      --amber: #f59e0b;
+      --coral: #f43f5e;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+      background: var(--navy);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 16px 24px;
+      background: rgba(18, 28, 58, 0.9);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 1200;
+      backdrop-filter: blur(8px);
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img { height: 38px; width: 38px; border-radius: 10px; object-fit: cover; }
+    .brand h1 { font-size: 1.2rem; font-weight: 700; letter-spacing: -0.02em; }
+    .brand span { color: var(--muted); font-size: 0.85rem; display: block; }
+
+    .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--navy-soft);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--teal);
+      box-shadow: 0 0 8px var(--teal);
+    }
+    .dot.err { background: var(--coral); box-shadow: 0 0 8px var(--coral); }
+
+    button, select {
+      background: var(--navy-soft);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--teal); }
+    button.primary {
+      background: var(--teal);
+      color: var(--navy);
+      font-weight: 700;
+      border-color: var(--teal);
+    }
+
+    main { max-width: 1400px; margin: 0 auto; padding: 20px 24px 40px; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: var(--navy-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .kpi-label { color: var(--muted); font-size: 0.8rem; margin-bottom: 6px; }
+    .kpi-value { font-size: 1.9rem; font-weight: 700; letter-spacing: -0.02em; }
+    .kpi-sub { color: var(--teal); font-size: 0.78rem; margin-top: 6px; }
+
+    .funnel {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .funnel-step {
+      background: linear-gradient(135deg, var(--navy-card), var(--navy-soft));
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--teal);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .funnel-step.warn { border-left-color: var(--amber); }
+    .funnel-step strong { font-size: 1.35rem; display: block; margin-top: 2px; }
+    .funnel-step small { color: var(--muted); font-size: 0.76rem; }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 1000px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .section-head h2 { font-size: 1rem; font-weight: 600; }
+
+    #map {
+      height: 410px;
+      width: 100%;
+      border-radius: 10px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+    }
+    .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(85%) contrast(92%) saturate(75%);
+    }
+
+    .legend {
+      display: flex;
+      gap: 14px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+    .charts-stack { display: flex; flex-direction: column; gap: 16px; }
+    .chart-box { position: relative; height: 180px; }
+
+    .tables-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 900px) {
+      .tables-grid { grid-template-columns: 1fr; }
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: uppercase; }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      background: var(--teal-soft);
+      color: var(--teal);
+    }
+    .badge.off { background: rgba(148, 163, 184, 0.15); color: var(--muted); }
+    .empty { color: var(--muted); font-size: 0.84rem; padding: 14px 4px; text-align: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="/static/nexo_app_icon.jpg" alt="Nexo" onerror="this.style.display='none'" />
+      <div>
+        <h1>Nexo Monitor</h1>
+        <span>Centro de control visual en tiempo real</span>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="pill"><span id="statusDot" class="dot"></span><span id="statusText">Conectando…</span></div>
+      <select id="refreshRate" title="Frecuencia de actualización">
+        <option value="5000" selected>Auto: 5 s</option>
+        <option value="15000">Auto: 15 s</option>
+        <option value="30000">Auto: 30 s</option>
+        <option value="0">Manual</option>
+      </select>
+      <button id="btnWorker" onclick="runWorker()" title="Procesar lecturas pendientes de DB Cruda">Ejecutar Worker</button>
+      <button class="primary" onclick="refreshAll()">Actualizar</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="kpi-grid">
+      <div class="card">
+        <div class="kpi-label">Usuarios Registrados</div>
+        <div class="kpi-value" id="kpiUsuarios">0</div>
+        <div class="kpi-sub" id="kpiMfa">0 con MFA activo</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Antenas Móviles Activas</div>
+        <div class="kpi-value" id="kpiAntenas">0</div>
+        <div class="kpi-sub" id="kpiAntenasEnvios">0 han enviado datos</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Dispositivos de Dueños</div>
+        <div class="kpi-value" id="kpiDispositivos">0</div>
+        <div class="kpi-sub" id="kpiVerificados">0 verificados (Desafío)</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">DB Cruda (Reportes)</div>
+        <div class="kpi-value" id="kpiCruda">0</div>
+        <div class="kpi-sub" id="kpiCrudaMacs">0 MACs únicas</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">DB Principal (Depuradas)</div>
+        <div class="kpi-value" id="kpiDepurada">0</div>
+        <div class="kpi-sub" id="kpiDepuradaMacs">0 dispositivos ubicados</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Puntos en Circulación</div>
+        <div class="kpi-value" id="kpiPuntos">0</div>
+        <div class="kpi-sub" id="kpiAlertas">0 alertas activas</div>
+      </div>
+    </section>
+
+    <section class="funnel">
+      <div class="funnel-step">
+        <small>1. Ingresadas en DB Cruda</small>
+        <strong id="funCruda">0</strong>
+      </div>
+      <div class="funnel-step warn">
+        <small>2. Pendientes de Worker</small>
+        <strong id="funPend">0</strong>
+      </div>
+      <div class="funnel-step">
+        <small>3. Procesadas</small>
+        <strong id="funProc">0</strong>
+      </div>
+      <div class="funnel-step">
+        <small>4. Puntos Depurados (FIFO 10)</small>
+        <strong id="funDep">0</strong>
+      </div>
+    </section>
+
+    <section class="main-grid">
+      <div class="card">
+        <div class="section-head">
+          <h2>Mapa de Cobertura de Antenas y Hallazgos</h2>
+          <div class="controls">
+            <label class="pill" style="cursor:pointer">
+              <input type="checkbox" id="toggleZonas" checked onchange="renderMapLayers()" /> Zonas de antenas
+            </label>
+            <label class="pill" style="cursor:pointer">
+              <input type="checkbox" id="toggleDep" checked onchange="renderMapLayers()" /> Ubicaciones depuradas
+            </label>
+          </div>
+        </div>
+        <div id="map"></div>
+        <div class="legend">
+          <span><i class="swatch" style="background:#38bdf8"></i> Zona fría (&lt; 30 reportes)</span>
+          <span><i class="swatch" style="background:#f59e0b"></i> Cobertura media (30–119)</span>
+          <span><i class="swatch" style="background:#00c2a8"></i> Alta densidad (120+)</span>
+          <span><i class="swatch" style="background:#f43f5e"></i> Área de Confianza (depurada)</span>
+        </div>
+      </div>
+
+      <div class="charts-stack">
+        <div class="card">
+          <div class="section-head">
+            <h2 id="chartIngestaTitle">Lecturas Recibidas (Últimos 30 días)</h2>
+            <select id="chartRange" onchange="renderIngestaChart()">
+              <option value="30d" selected>30 días</option>
+              <option value="12h">12 horas</option>
+            </select>
+          </div>
+          <div class="chart-box"><canvas id="chartIngesta"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="section-head"><h2>Estado de la Red</h2></div>
+          <div class="chart-box"><canvas id="chartRed"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tables-grid">
+      <div class="card">
+        <div class="section-head"><h2>Actividad Reciente de Usuarios</h2></div>
+        <table>
+          <thead><tr><th>Nickname</th><th>Antena</th><th>MFA</th><th>Reportes</th></tr></thead>
+          <tbody id="tblUsuarios"><tr><td colspan="4" class="empty">Sin usuarios registrados aún.</td></tr></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <div class="section-head"><h2>Últimas Ubicaciones Depuradas</h2></div>
+        <table>
+          <thead><tr><th>MAC Hash</th><th>Radio</th><th>Muestras</th><th>Coordenadas</th></tr></thead>
+          <tbody id="tblUbicaciones"><tr><td colspan="4" class="empty">Aún no hay ubicaciones depuradas.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let map, zonasLayer, depLayer, chartIngesta, chartRed;
+    let lastCoverage = { zonas: [], ubicaciones_depuradas: [] };
+    let lastMetrics = null;
+    let fittedOnce = false;
+    let timer = null;
+
+    function initMap() {
+      if (typeof L === "undefined") {
+        document.getElementById("map").innerHTML =
+          '<div class="empty" style="padding-top:160px">Mapa no disponible sin conexión a internet (CDN Leaflet).</div>';
+        return;
+      }
+      map = L.map("map").setView([19.4326, -99.1332], 12);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap contributors",
+        maxZoom: 19,
+      }).addTo(map);
+      zonasLayer = L.layerGroup().addTo(map);
+      depLayer = L.layerGroup().addTo(map);
+    }
+
+    function initCharts() {
+      if (typeof Chart === "undefined") return;
+      const ctx1 = document.getElementById("chartIngesta");
+      chartIngesta = new Chart(ctx1, {
+        type: "bar",
+        data: {
+          labels: [],
+          datasets: [{
+            label: "Reportes",
+            data: [],
+            backgroundColor: "#00c2a8",
+            borderRadius: 5,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#94a3b8" }, grid: { display: false } },
+            y: { beginAtZero: true, ticks: { color: "#94a3b8", precision: 0 }, grid: { color: "#253666" } },
+          },
+        },
+      });
+
+      const ctx2 = document.getElementById("chartRed");
+      chartRed = new Chart(ctx2, {
+        type: "doughnut",
+        data: {
+          labels: ["Antenas activas", "Inactivas", "Disp. verificados"],
+          datasets: [{
+            data: [0, 0, 0],
+            backgroundColor: ["#00c2a8", "#334155", "#38bdf8"],
+            borderColor: "#121c3a",
+            borderWidth: 2,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: "bottom", labels: { color: "#cbd5e1", boxWidth: 12 } },
+          },
+        },
+      });
+    }
+
+    function renderMapLayers() {
+      if (!map) return;
+      zonasLayer.clearLayers();
+      depLayer.clearLayers();
+      const bounds = [];
+
+      if (document.getElementById("toggleZonas").checked) {
+        for (const z of lastCoverage.zonas) {
+          const color = z.nivel === "alta" ? "#00c2a8" : (z.nivel === "media" ? "#f59e0b" : "#38bdf8");
+          const radius = Math.min(450, 90 + z.reportes * 10);
+          L.circle([z.lat, z.lon], {
+            color,
+            fillColor: color,
+            fillOpacity: 0.35,
+            weight: 1.5,
+            radius,
+          }).bindPopup(
+            `<b>Zona ${z.nivel.toUpperCase()}</b><br/>` +
+            `Reportes: ${z.reportes}<br/>` +
+            `MACs únicas: ${z.macs_unicas}<br/>` +
+            `Antenas: ${z.antenas_unicas}<br/>` +
+            `RSSI prom.: ${z.rssi_promedio} dBm`
+          ).addTo(zonasLayer);
+          bounds.push([z.lat, z.lon]);
+        }
+      }
+
+      if (document.getElementById("toggleDep").checked) {
+        for (const u of lastCoverage.ubicaciones_depuradas) {
+          L.circle([u.lat, u.lon], {
+            color: "#f43f5e",
+            fillColor: "#f43f5e",
+            fillOpacity: 0.22,
+            weight: 1.5,
+            radius: Math.max(8, u.radio_metros),
+          }).addTo(depLayer);
+          L.circleMarker([u.lat, u.lon], {
+            radius: 5,
+            color: "#ffffff",
+            weight: 1,
+            fillColor: "#f43f5e",
+            fillOpacity: 1,
+          }).bindPopup(
+            `<b>Ubicación depurada</b><br/>` +
+            `MAC: <code>${u.mac_label}</code><br/>` +
+            `Área confianza: ±${u.radio_metros} m<br/>` +
+            `Muestras: ${u.muestras}`
+          ).addTo(depLayer);
+          bounds.push([u.lat, u.lon]);
+        }
+      }
+
+      if (!fittedOnce && bounds.length > 0) {
+        map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
+        fittedOnce = true;
+      }
+    }
+
+    function updateMetricsUI(m) {
+      document.getElementById("kpiUsuarios").textContent = m.usuarios.total.toLocaleString("es-MX");
+      document.getElementById("kpiMfa").textContent = `${m.usuarios.mfa_activos} con MFA activo`;
+      document.getElementById("kpiAntenas").textContent = m.usuarios.antenas_activas.toLocaleString("es-MX");
+      document.getElementById("kpiAntenasEnvios").textContent = `${m.usuarios.antenas_con_envios} han enviado datos`;
+      document.getElementById("kpiDispositivos").textContent = m.dispositivos.registrados.toLocaleString("es-MX");
+      document.getElementById("kpiVerificados").textContent = `${m.dispositivos.verificados} verificados (Desafío)`;
+      document.getElementById("kpiCruda").textContent = m.bases.cruda_total.toLocaleString("es-MX");
+      document.getElementById("kpiCrudaMacs").textContent = `${m.bases.cruda_macs_unicas} MACs únicas`;
+      document.getElementById("kpiDepurada").textContent = m.bases.depurada_total.toLocaleString("es-MX");
+      document.getElementById("kpiDepuradaMacs").textContent = `${m.bases.depurada_macs_unicas} dispositivos ubicados`;
+      document.getElementById("kpiPuntos").textContent = m.economia.puntos_en_circulacion.toLocaleString("es-MX");
+      document.getElementById("kpiAlertas").textContent = `${m.bases.alertas_activas} alertas activas`;
+
+      document.getElementById("funCruda").textContent = m.bases.cruda_total.toLocaleString("es-MX");
+      document.getElementById("funPend").textContent = m.bases.cruda_pendientes.toLocaleString("es-MX");
+      document.getElementById("funProc").textContent = m.bases.cruda_procesadas.toLocaleString("es-MX");
+      document.getElementById("funDep").textContent = m.bases.depurada_total.toLocaleString("es-MX");
+
+      lastMetrics = m;
+      renderIngestaChart();
+      if (chartRed) {
+        chartRed.data.datasets[0].data = [
+          m.usuarios.antenas_activas,
+          m.usuarios.antenas_inactivas,
+          m.dispositivos.verificados,
+        ];
+        chartRed.update("none");
+      }
+
+      const tb = document.getElementById("tblUsuarios");
+      if (!m.actividad_reciente.length) {
+        tb.innerHTML = '<tr><td colspan="4" class="empty">Sin usuarios registrados aún.</td></tr>';
+      } else {
+        tb.innerHTML = m.actividad_reciente.map((u) => `
+          <tr>
+            <td><strong>${u.nickname}</strong></td>
+            <td><span class="badge ${u.antena_activa ? "" : "off"}">${u.antena_activa ? "Activa" : "Inactiva"}</span></td>
+            <td><span class="badge ${u.mfa ? "" : "off"}">${u.mfa ? "Sí" : "No"}</span></td>
+            <td>${u.registros_antena}</td>
+          </tr>
+        `).join("");
+      }
+    }
+
+    function renderIngestaChart() {
+      if (!chartIngesta || !lastMetrics) return;
+      const mode = document.getElementById("chartRange").value;
+      if (mode === "30d" && lastMetrics.ingestas_por_dia) {
+        document.getElementById("chartIngestaTitle").textContent = "Lecturas Recibidas (Últimos 30 días)";
+        chartIngesta.data.labels = lastMetrics.ingestas_por_dia.map((x) => x.dia);
+        chartIngesta.data.datasets[0].data = lastMetrics.ingestas_por_dia.map((x) => x.cantidad);
+      } else {
+        document.getElementById("chartIngestaTitle").textContent = "Lecturas Recibidas (Últimas 12 h)";
+        chartIngesta.data.labels = lastMetrics.ingestas_por_hora.map((x) => x.hora);
+        chartIngesta.data.datasets[0].data = lastMetrics.ingestas_por_hora.map((x) => x.cantidad);
+      }
+      chartIngesta.update("none");
+    }
+
+    function updateUbicacionesTable(cov) {
+      const tb = document.getElementById("tblUbicaciones");
+      const items = cov.ubicaciones_depuradas.slice(0, 8);
+      if (!items.length) {
+        tb.innerHTML = '<tr><td colspan="4" class="empty">Aún no hay ubicaciones depuradas.</td></tr>';
+        return;
+      }
+      tb.innerHTML = items.map((u) => `
+        <tr>
+          <td><code>${u.mac_label}</code></td>
+          <td>±${u.radio_metros} m</td>
+          <td>${u.muestras}</td>
+          <td>${u.lat.toFixed(4)}, ${u.lon.toFixed(4)}</td>
+        </tr>
+      `).join("");
+    }
+
+    async function refreshAll() {
+      const dot = document.getElementById("statusDot");
+      const text = document.getElementById("statusText");
+      try {
+        const [mRes, cRes] = await Promise.all([
+          fetch("/api/v1/monitor/metrics"),
+          fetch("/api/v1/monitor/cobertura"),
+        ]);
+        if (!mRes.ok || !cRes.ok) throw new Error("Error HTTP al consultar Monitor");
+        const metrics = await mRes.json();
+        lastCoverage = await cRes.json();
+        updateMetricsUI(metrics);
+        updateUbicacionesTable(lastCoverage);
+        renderMapLayers();
+        dot.classList.remove("err");
+        text.textContent = `En vivo · ${new Date().toLocaleTimeString("es-MX")}`;
+      } catch (err) {
+        dot.classList.add("err");
+        text.textContent = "Sin conexión con API";
+      }
+    }
+
+    async function runWorker() {
+      const btn = document.getElementById("btnWorker");
+      const text = document.getElementById("statusText");
+      btn.disabled = true;
+      btn.textContent = "Procesando…";
+      try {
+        const res = await fetch("/api/v1/monitor/procesar", { method: "POST" });
+        if (!res.ok) throw new Error("Error HTTP");
+        const d = await res.json();
+        text.textContent = `Worker OK · +${d.insertados} depuradas (${d.omitidos_duplicado} dup, ${d.eliminados_fifo} FIFO)`;
+        await refreshAll();
+      } catch (err) {
+        text.textContent = "Error al ejecutar Worker";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Ejecutar Worker";
+      }
+    }
+
+    function scheduleAutoRefresh() {
+      if (timer) clearInterval(timer);
+      const ms = parseInt(document.getElementById("refreshRate").value, 10);
+      if (ms > 0) timer = setInterval(refreshAll, ms);
+    }
+
+    document.getElementById("refreshRate").addEventListener("change", scheduleAutoRefresh);
+    initMap();
+    initCharts();
+    refreshAll();
+    scheduleAutoRefresh();
+  </script>
+</body>
+</html>

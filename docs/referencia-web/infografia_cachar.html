@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Infografía del Proyecto CACHAR</title>
+    <!-- 
+        Chosen Palette: Brilliant Blues & Greens (Derived from Logo)
+        Application Structure Plan: The SPA is structured as a technical project dashboard, flowing logically from high-level concepts to detailed architecture. 
+        1. Header: Project Definition & Pillars (The "What" & "Why").
+        2. Ingestion Flow: HTML diagram explaining how data is collected (The "How-In").
+        3. Search Flow: HTML diagram explaining how data is retrieved (The "How-Out").
+        4. Roadmap & Monetization: Charts showing the project stages and business model (The "When" & "How-Money").
+        5. Precision Architecture: Text explaining the core algorithms (The "Secret Sauce").
+        This structure is user-friendly for a technical or investor audience, telling the project's story rather than just listing specs.
+        Visualization & Content Choices:
+        - Pillars: 3 Stat Cards (HTML/CSS). Goal: Inform. Justification: Clear, high-impact way to show core values. (NO SVG).
+        - Data Flows (Ingestion/Search): HTML/CSS Flexbox Diagrams. Goal: Organize. Justification: Required by NO SVG/NO MERMAID constraints. Clear process visualization.
+        - Project Phases: Donut Chart (Chart.js). Goal: Organize. Justification: Shows 3 parts of the whole plan. (Canvas, NO SVG).
+        - Monetization: Bar Chart (Chart.js). Goal: Compare. Justification: Compares cost/value across 3 packages. (Canvas, NO SVG).
+        - Precision Logic: Text Cards (HTML/CSS). Goal: Inform. Justification: Best for explaining complex algorithms (Centroide, FIFO). (NO SVG).
+        CONFIRMATION: NO SVG graphics used. NO Mermaid JS used.
+    -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8; 
+            color: #1a202c;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px; 
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 350px;
+            }
+        }
+        .flow-box {
+            @apply bg-white rounded-lg shadow-md p-4 text-center m-2 flex-1 min-w-[150px] border-2 border-[#00796B];
+        }
+        .flow-arrow {
+            @apply text-3xl text-[#00796B] mx-2 hidden md:block;
+        }
+        .flow-arrow-mobile {
+            @apply text-3xl text-[#00796B] my-2 md:hidden;
+        }
+        .stat-card {
+            @apply bg-white rounded-lg shadow-lg p-6 flex flex-col items-center justify-center text-center h-full;
+        }
+        .stat-icon {
+            @apply text-6xl mb-4;
+        }
+        .stat-label {
+            @apply text-xl font-semibold text-gray-800 mt-2;
+        }
+    </style>
+</head>
+<body>
+
+    <header class="bg-gradient-to-r from-[#004D40] to-[#00796B] text-white p-8 rounded-b-xl shadow-2xl">
+        <div class="container mx-auto max-w-6xl text-center">
+            
+            <img src="httpsStorage/LOGO CACHAR Ver1.0.jpg" alt="Logo CACHAR" class="h-24 w-24 mx-auto mb-4" onerror="this.style.display='none'">
+            <h1 class="text-4xl md:text-5xl font-bold mb-4">CACHAR</h1>
+            <p class="text-lg md:text-xl text-[#B2EBF2] mb-2 max-w-2xl mx-auto">Una red colaborativa y descentralizada para la localización de dispositivos Bluetooth (BT) a través de "Antenas Móviles".</p>
+            <div class="flex justify-center space-x-4 text-sm font-semibold text-[#4DD0E1]">
+                <span>Confidencial</span>
+                <span>Apoyo</span>
+                <span>Captura</span>
+                <span>Hallazgo</span>
+                <span>Antena</span>
+                <span>Red</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto max-w-6xl p-4 md:p-8">
+
+        <section id="pilares" class="mb-12">
+            <h2 class="text-3xl font-bold text-center text-[#004D40] mb-8">Pilares del Proyecto</h2>
+            <p class="text-center text-gray-600 mb-8 max-w-3xl mx-auto">CACHAR se fundamenta en tres principios técnicos que garantizan un servicio robusto, escalable y fiable para la comunidad.</p>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="stat-card bg-[#B2EBF2]">
+                    <div class="stat-icon">🔒</div>
+                    <h3 class="stat-label text-[#004D40]">Seguridad y Confidencialidad</h3>
+                    <p class="text-sm text-gray-700 mt-2">Hashing avanzado (Bcrypt/Argon2) y segregación de datos. La privacidad del usuario y de los datos recolectados es el núcleo del sistema.</p>
+                </div>
+                <div class="stat-card bg-[#4DD0E1]">
+                    <div class="stat-icon">🤝</div>
+                    <h3 class="stat-label text-[#004D40]">Colaboración e Incentivos</h3>
+                    <p class="text-sm text-gray-700 mt-2">Los usuarios ganan "Puntos" por contribuir con tiempo y registros de "Antena Móvil", creando una economía de intercambio justa.</p>
+                </div>
+                <div class="stat-card bg-[#00ACC1]">
+                    <div class="stat-icon">🎯</div>
+                    <h3 class="stat-label text-[#004D40]">Precisión y Multilateración</h3>
+                    <p class="text-sm text-gray-700 mt-2">Uso de Multilateración Ponderada (RSSI) para calcular la ubicación más precisa, superando la limitación de un solo reporte.</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="flujo-ingesta" class="mb-12">
+            <h2 class="text-3xl font-bold text-center text-[#004D40] mb-4">Arquitectura: Flujo de Ingesta de Datos (Asíncrono)</h2>
+            <p class="text-center text-gray-600 mb-8 max-w-3xl mx-auto">Así es como la red construye su base de datos. Este proceso se ejecuta en segundo plano para garantizar que no se pierda información, se acrediten los puntos y la base de datos principal se mantenga limpia.</p>
+            
+            <div class="bg-gray-50 p-6 rounded-xl shadow-inner">
+                <div class="flex flex-col md:flex-row items-center justify-center flex-wrap">
+                    
+                    <div class="flow-box border-[#00796B]">
+                        <h3 class="font-semibold text-lg">1. App Móvil (Antena)</h3>
+                        <p class="text-sm">Recolecta MAC, GPS, RSSI. Filtra duplicados locales (4-5m).</p>
+                    </div>
+                    
+                    <div class="flow-arrow">→</div>
+                    <div class="flow-arrow-mobile">↓</div>
+
+                    <div class="flow-box border-[#00ACC1]">
+                        <h3 class="font-semibold text-lg">2. API Gateway</h3>
+                        <p class="text-sm">Recibe paquete de datos vía HTTPS seguro.</p>
+                    </div>
+                    
+                    <div class="flow-arrow">→</div>
+                    <div class="flow-arrow-mobile">↓</div>
+
+                    <div class="flow-box border-[#00ACC1]">
+                        <h3 class="font-semibold text-lg">3. DB Cruda (Data Lake)</h3>
+                        <p class="text-sm">Almacena todo el volumen. Retención: 30 días.</p>
+                    </div>
+                </div>
+                
+                <div class="flex justify-center my-4">
+                    <div class="flow-arrow-mobile">↓</div>
+                </div>
+
+                <div class="flex flex-col md:flex-row items-center justify-center flex-wrap md:mt-4">
+                    <div class="flow-box border-[#4DD0E1]">
+                        <h3 class="font-semibold text-lg">6. DB Principal (Depurada)</h3>
+                        <p class="text-sm">Mantiene los 10 últimos registros únicos (FIFO) por MAC.</p>
+                    </div>
+
+                    <div class="flow-arrow">←</div>
+                    <div class="flow-arrow-mobile">↑</div>
+
+                    <div class="flow-box border-[#4DD0E1]">
+                        <h3 class="font-semibold text-lg">5. Worker de Depuración</h3>
+                        <p class="text-sm">(Cron Job Horario) Lee DB Cruda. Calcula Centroide Ponderado.</p>
+                    </div>
+                    
+                    <div class="flow-arrow">←</div>
+                    <div class="flow-arrow-mobile">↑</div>
+                    
+                    <div class="flow-box border-[#00ACC1]">
+                        <h3 class="font-semibold text-lg">4. Servidor de Puntos</h3>
+                        <p class="text-sm">Acredita puntos al User_ID por su contribución.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="flujo-consulta" class="mb-12">
+            <h2 class="text-3xl font-bold text-center text-[#004D40] mb-4">Arquitectura: Flujo de Consulta (Síncrono)</h2>
+            <p class="text-center text-gray-600 mb-8 max-w-3xl mx-auto">Este es el proceso que se ejecuta en tiempo real cuando un usuario reporta un dispositivo como "Extraviado" y paga 100 Puntos por el servicio.</p>
+            
+            <div class="bg-gray-50 p-6 rounded-xl shadow-inner">
+                <div class="flex flex-col md:flex-row items-center justify-center flex-wrap">
+                    
+                    <div class="flow-box border-[#00796B]">
+                        <h3 class="font-semibold text-lg">1. App Móvil (Usuario)</h3>
+                        <p class="text-sm">Usuario marca "Extraviado". Costo: 100 Puntos.</p>
+                    </div>
+                    
+                    <div class="flow-arrow">→</div>
+                    <div class="flow-arrow-mobile">↓</div>
+
+                    <div class="flow-box border-[#00ACC1]">
+                        <h3 class="font-semibold text-lg">2. Servidor de Pagos</h3>
+                        <p class="text-sm">Valida saldo y bloquea los 100 Puntos.</p>
+                    </div>
+                    
+                    <div class="flow-arrow">→</div>
+                    <div class="flow-arrow-mobile">↓</div>
+
+                    <div class="flow-box border-[#00ACC1]">
+                        <h3 class="font-semibold text-lg">3. Motor de Búsqueda</h3>
+                        <p class="text-sm">Consulta la DB Principal por la MAC.</p>
+                    </div>
+
+                    <div class="flow-arrow">→</div>
+                    <div class="flow-arrow-mobile">↓</div>
+
+                    <div class="flow-box border-[#4DD0E1]">
+                        <h3 class="font-semibold text-lg">4. Cálculo de Certeza</h3>
+                        <p class="text-sm">Genera la ruta (10 pts) y el "Área de Confianza".</p>
+                    </div>
+                    
+                    <div class="flow-arrow">→</div>
+                    <div class="flow-arrow-mobile">↓</div>
+
+                    <div class="flow-box border-[#00796B]">
+                        <h3 class="font-semibold text-lg">5. App Móvil (Resultado)</h3>
+                        <p class="text-sm">Renderiza el mapa con la ruta y activa la búsqueda "Hot/Cold".</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="etapas-negocio" class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
+            <div class="bg-white p-6 rounded-lg shadow-md flex flex-col">
+                <h2 class="text-2xl font-bold text-center text-[#004D40] mb-4">Fases del Proyecto CACHAR</h2>
+                <p class="text-gray-600 text-center mb-6">El lanzamiento se estructura en tres etapas para construir valor y confianza antes de monetizar, asegurando la viabilidad de la red.</p>
+                <div class="chart-container" style="height: 300px; max-height: 300px;">
+                    <canvas id="etapasChart"></canvas>
+                </div>
+            </div>
+            
+            <div class="bg-white p-6 rounded-lg shadow-md flex flex-col">
+                <h2 class="text-2xl font-bold text-center text-[#004D40] mb-4">Modelo de Monetización (Etapa 2)</h2>
+                <p class="text-gray-600 text-center mb-6">Paquetes de Puntos para usuarios no colaboradores. El gráfico compara el costo real por cada consulta (100 Pts) en los diferentes paquetes.</p>
+                <div class="chart-container" style="height: 300px; max-height: 300px;">
+                    <canvas id="monetizacionChart"></canvas>
+                </div>
+            </div>
+        </section>
+        
+        <section id="futuro" class="bg-gradient-to-r from-[#00796B] to-[#004D40] text-white p-10 rounded-xl shadow-xl">
+            <h2 class="text-3xl font-bold text-center mb-6">Etapa 3: El Futuro del Ecosistema</h2>
+            <p class="text-center text-lg text-[#B2EBF2] mb-8 max-w-3xl mx-auto">La fase final introduce hardware dedicado para expandir la red más allá de los dispositivos BT existentes, permitiendo rastrear cualquier objeto.</p>
+            <div class="flex flex-col md:flex-row items-center justify-center gap-8">
+                <div class="text-center">
+                    <div class="text-8xl" role="img" aria-label="Tag Icon">🏷️</div>
+                </div>
+                <div class="flex-1 text-center md:text-left">
+                    <h3 class="text-2xl font-semibold mb-3">Tags de Hardware CACHAR</h3>
+                    <p class="text-lg text-[#B2EBF2] mb-4">Lanzamiento de tags propios validados por OUI (MAC del fabricante). Esto permite que el ecosistema crezca exponencialmente.</p>
+                    <div class="bg-white text-[#004D40] p-4 rounded-lg inline-block shadow-md">
+                        <span class="text-3xl font-bold">200 Puntos de Bono</span>
+                        <p class="font-semibold">Al registrar un Tag CACHAR oficial.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="text-center p-6 text-gray-500 text-sm mt-8">
+        Infografía generada basada en la Especificación Técnica v2.0 de CACHAR.
+    </footer>
+
+    <script>
+        function wrapLabel(label) {
+            const maxLength = 16;
+            if (typeof label !== 'string' || label.length <= maxLength) {
+                return label;
+            }
+            const words = label.split(' ');
+            const lines = [];
+            let currentLine = '';
+            for (const word of words) {
+                if ((currentLine + ' ' + word).trim().length > maxLength) {
+                    if (currentLine) lines.push(currentLine.trim());
+                    currentLine = word;
+                } else {
+                    currentLine = (currentLine + ' ' + word).trim();
+                }
+            }
+            if (currentLine) {
+                lines.push(currentLine.trim());
+            }
+            return lines;
+        }
+
+        const tooltipTitleCallback = function(tooltipItems) {
+            const item = tooltipItems[0];
+            let label = item.chart.data.labels[item.dataIndex];
+            if (Array.isArray(label)) {
+                return label.join(' ');
+            } else {
+                return label;
+            }
+        };
+
+        const chartColors = {
+            primary: '#00796B',
+            secondary: '#00ACC1',
+            accent: '#4DD0E1',
+            light: '#B2EBF2',
+            dark: '#004D40'
+        };
+
+        const originalLabelsEtapas = ['Etapa 1: Crecimiento y Confianza (MVP)', 'Etapa 2: Monetización (Transición)', 'Etapa 3: Ecosistema de Hardware'];
+        const ctxEtapas = document.getElementById('etapasChart').getContext('2d');
+        new Chart(ctxEtapas, {
+            type: 'doughnut',
+            data: {
+                labels: originalLabelsEtapas.map(wrapLabel),
+                datasets: [{
+                    label: 'Fases del Proyecto',
+                    data: [1, 1, 1],
+                    backgroundColor: [chartColors.primary, chartColors.secondary, chartColors.accent],
+                    borderColor: '#ffffff',
+                    borderWidth: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            color: '#333',
+                            boxWidth: 20
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            title: tooltipTitleCallback
+                        }
+                    }
+                }
+            }
+        });
+
+        const originalLabelsMonetizacion = ['Básico (100 pts)', 'Estándar (350 pts)', 'Premium (1,000 pts)'];
+        const ctxMonetizacion = document.getElementById('monetizacionChart').getContext('2d');
+        new Chart(ctxMonetizacion, {
+            type: 'bar',
+            data: {
+                labels: originalLabelsMonetizacion.map(wrapLabel),
+                datasets: [{
+                    label: 'Costo por Consulta (USD)',
+                    data: [1.99, 1.71, 1.50], 
+                    backgroundColor: [chartColors.accent, chartColors.secondary, chartColors.primary],
+                    borderRadius: 5,
+                    barPercentage: 0.7
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: 'Costo por 100 Puntos (USD)',
+                            color: '#555'
+                        },
+                        ticks: {
+                             color: '#333',
+                             callback: function(value) {
+                                return '$' + value.toFixed(2);
+                             }
+                        }
+                    },
+                    x: {
+                         ticks: {
+                             color: '#333'
+                         }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        display: false
+                    },
+                    tooltip: {
+                        callbacks: {
+                            title: tooltipTitleCallback,
+                            label: function(context) {
+                                let label = context.dataset.label || '';
+                                if (label) {
+                                    label += ': ';
+                                }
+                                if (context.parsed.y !== null) {
+                                    label += new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(context.parsed.y);
+                                }
+                                return label;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    </script>
+</body>
+</html>

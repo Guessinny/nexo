@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arquitectura Interactiva de la API CACHAR</title>
+    <!-- 
+        Chosen Palette: Calm Harmony
+        Application Structure Plan: La estructura de esta SPA transforma un documento técnico estático (Contratos_API_CACHAR.md) en un dashboard interactivo y temático. La arquitectura de información no sigue el orden lineal del reporte, sino que se organiza por flujos de trabajo lógicos para un desarrollador o stakeholder:
+        1. Encabezado y Ecosistema: Presenta la visión general y un diagrama de flujo HTML/CSS de los dos bucles de datos principales (Ingesta y Búsqueda).
+        2. Explorador de API (con Pestañas): Un componente interactivo principal que permite al usuario seleccionar qué API desea explorar (Ingesta, Búsqueda, Usuario).
+        3. Vistas Detalladas (Dinámicas): El contenido de esta sección cambia dinámicamente usando JS. Cada API tiene:
+            - Una descripción de su propósito.
+            - Pestañas (Request, Response OK, Errores) para mostrar los schemas JSON en bloques <pre> de forma digerible.
+            - Visualizaciones (Chart.js) que dan contexto a los datos (ej. una gráfica de la 'ruta_historica' o un donut del balance de 'puntos_actuales').
+        Esta estructura es superior al reporte original porque permite la exploración no lineal, oculta la complejidad (JSON) hasta que se solicita, y utiliza visualizaciones para explicar el "por qué" de la estructura de datos, facilitando la comprensión y la síntesis.
+        Visualization & Content Choices:
+        - Ecosistema de Datos: (Meta: Organizar) -> Diagrama de Flujo (HTML/CSS/Flexbox). Justificación: Visualiza la arquitectura de doble bucle (Ingesta/Búsqueda) de forma clara. (NO SVG/Mermaid).
+        - API Schemas (JSON): (Meta: Informar) -> Bloques <pre> interactivos con Pestañas (HTML/JS). Interacción: Clic en pestañas (Req/Resp). Justificación: Organiza y oculta la complejidad del JSON, permitiendo al usuario enfocarse en un schema a la vez.
+        - Errores de API (Búsqueda): (Meta: Organizar) -> Tabla HTML. Justificación: Formato más claro para listar códigos de error y sus significados.
+        - 'ruta_historica' (API Búsqueda): (Meta: Cambio) -> Gráfico de Línea (Chart.js/Canvas). Interacción: Hover/Tooltip. Justificación: Visualiza la salida de la API (un array de 10 puntos) como una trayectoria en el tiempo. (NO SVG).
+        - 'puntos_actuales' (API Usuario): (Meta: Comparar) -> Gráfico Donut (Chart.js/Canvas). Interacción: Hover/Tooltip. Justificación: Muestra la composición del balance del usuario (ganados vs. gastados), dando contexto al campo 'puntos_actuales'. (NO SVG).
+        CONFIRMATION: NO SVG graphics used. NO Mermaid JS used.
+    -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #fdfdfd;
+            color: #333;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 350px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 350px;
+            }
+        }
+        pre {
+            background-color: #f4f4f4;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 16px;
+            overflow-x: auto;
+            color: #2c3e50;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 0.9em;
+        }
+        .api-nav-button {
+            @apply px-4 py-2 font-semibold text-gray-700 rounded-t-lg border-b-2 border-transparent hover:bg-gray-100 hover:border-gray-300 transition-all;
+        }
+        .api-nav-button.active {
+            @apply border-[#B95C50] text-[#B95C50] bg-white;
+        }
+        .api-tab-button {
+            @apply px-4 py-2 text-sm font-semibold text-gray-600 rounded-md hover:bg-gray-200 transition-all;
+        }
+        .api-tab-button.active {
+            @apply bg-[#B95C50] text-white;
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+
+    <header class="bg-white shadow-md">
+        <div class="container mx-auto max-w-6xl p-6 md:p-8">
+            <h1 class="text-4xl font-bold text-[#B95C50]">Arquitectura Interactiva de la API CACHAR</h1>
+            <p class="mt-2 text-lg text-gray-600">Una exploración visual de los contratos de API que impulsan la red colaborativa de CACHAR. Esta aplicación le permite navegar por los flujos de datos y los schemas JSON definidos en el reporte de arquitectura.</p>
+        </div>
+    </header>
+
+    <main class="container mx-auto max-w-6xl p-4 md:p-8">
+
+        <section id="ecosistema" class="mb-12">
+            <h2 class="text-3xl font-bold text-center text-[#B95C50] mb-8">Ecosistema de Datos CACHAR</h2>
+            <p class="text-center text-gray-600 mb-8 max-w-3xl mx-auto">La arquitectura de CACHAR opera en dos bucles principales: la **Ingesta de Datos** (asíncrona, para construir la red) y la **Búsqueda de Dispositivos** (síncrona, para consumir el servicio).</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div class="bg-white p-6 rounded-lg shadow-lg border-l-4 border-[#D38A80]">
+                    <h3 class="text-2xl font-semibold mb-4 text-[#B95C50]">1. Flujo de Ingesta (Antena Móvil)</h3>
+                    <div class="space-y-3">
+                        <div class="p-3 bg-gray-100 rounded-md shadow-sm">
+                            <div class="font-bold">📱 App (Antena)</div>
+                            <div class="text-sm text-gray-600">Recolecta MAC, GPS, RSSI y Timestamp.</div>
+                        </div>
+                        <div class="text-center text-2xl text-[#B95C50]">↓</div>
+                        <div class="p-3 bg-gray-100 rounded-md shadow-sm">
+                            <div class="font-bold">☁️ API de Ingesta (POST)</div>
+                            <div class="text-sm text-gray-600">Recibe lote de dispositivos y acredita Puntos Ganados.</div>
+                        </div>
+                        <div class="text-center text-2xl text-[#B95C50]">↓</div>
+                        <div class="p-3 bg-gray-100 rounded-md shadow-sm">
+                            <div class="font-bold">🗃️ DB Cruda & DB Principal</div>
+                            <div class="text-sm text-gray-600">Worker asíncrono procesa y depura datos (Multilateración, FIFO 10 Pts).</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white p-6 rounded-lg shadow-lg border-l-4 border-[#B95C50]">
+                    <h3 class="text-2xl font-semibold mb-4 text-[#B95C50]">2. Flujo de Búsqueda (Usuario)</h3>
+                    <div class="space-y-3">
+                        <div class="p-3 bg-gray-100 rounded-md shadow-sm">
+                            <div class="font-bold">📱 App (Usuario)</div>
+                            <div class="text-sm text-gray-600">Solicita búsqueda de `mac_hash` (Costo: 100 Puntos).</div>
+                        </div>
+                        <div class="text-center text-2xl text-[#B95C50]">↓</div>
+                        <div class="p-3 bg-gray-100 rounded-md shadow-sm">
+                            <div class="font-bold">☁️ API de Búsqueda (POST)</div>
+                            <div class="text-sm text-gray-600">Valida puntos y consulta la DB Principal.</div>
+                        </div>
+                        <div class="text-center text-2xl text-[#B95C50]">↓</div>
+                        <div class="p-3 bg-gray-100 rounded-md shadow-sm">
+                            <div class="font-bold">📱 App (Resultado)</div>
+                            <div class="text-sm text-gray-600">Recibe `ruta_historica` y `area_confianza` para mostrar en el mapa.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="explorador-api" class="bg-white p-6 md:p-8 rounded-lg shadow-xl">
+            <h2 class="text-3xl font-bold text-center text-[#B95C50] mb-8">Explorador de Contratos de API</h2>
+            <p class="text-center text-gray-600 mb-8 max-w-3xl mx-auto">Seleccione una API para ver su propósito, los schemas JSON de comunicación y visualizaciones de datos de ejemplo. Esta sección traduce el reporte técnico en un formato interactivo.</p>
+            
+            <nav class="flex justify-center border-b border-gray-300 mb-6 -mt-2">
+                <button id="nav-ingesta" class="api-nav-button active" onclick="showAPI('ingesta')">API de Ingesta</button>
+                <button id="nav-busqueda" class="api-nav-button" onclick="showAPI('busqueda')">API de Búsqueda</button>
+                <button id="nav-usuario" class="api-nav-button" onclick="showAPI('usuario')">API de Usuario</button>
+            </nav>
+
+            <div id="api-content-container">
+                
+                <div id="api-ingesta" class="api-section">
+                    <p class="text-gray-700 mb-6">Esta API es el caballo de batalla de la red. Se encarga de recibir los datos de todas las "Antenas Móviles" activas de forma asíncrona. El servidor procesa esta información para acreditar puntos y alimentar la base de datos cruda.</p>
+                    <div class="text-lg font-semibold mb-4"><span class="font-bold text-green-600">POST</span> /api/v1/ingesta</div>
+                    
+                    <div class="flex space-x-2 mb-4">
+                        <button id="tab-ingesta-req" class="api-tab-button active" onclick="showTab('ingesta', 'req')">Request Body</button>
+                        <button id="tab-ingesta-resp" class="api-tab-button" onclick="showTab('ingesta', 'resp')">Response OK (200)</button>
+                    </div>
+
+                    <div id="content-ingesta-req" class="api-tab-content">
+                        <pre>{
+    "api_version": "string",
+    "auth_token": "string",
+    "user_id": "string",
+    "dispositivos": [
+        {
+            "mac_hash": "string",
+            "rssi": "integer",
+            "lat": "número (decimal)",
+            "lon": "número (decimal)",
+            "timestamp": "integer (Unix epoch)",
+            "precision_gps": "número (metros)"
+        },
+    ]
+}</pre>
+                    </div>
+                    <div id="content-ingesta-resp" class="api-tab-content" style="display: none;">
+                        <pre>{
+    "status": "OK",
+    "puntos_ganados": "integer",
+    "mensaje": "Datos procesados y puntos acreditados."
+}</pre>
+                    </div>
+                </div>
+
+                <div id="api-busqueda" class="api-section" style="display: none;">
+                    <p class="text-gray-700 mb-6">Esta es la API de alto valor. El usuario consume 100 Puntos para ejecutar esta llamada, que consulta la DB Principal (depurada) y devuelve la ruta de 10 puntos y el área de confianza para el hallazgo.</p>
+                    <div class="text-lg font-semibold mb-4"><span class="font-bold text-green-600">POST</span> /api/v1/busqueda</div>
+                    
+                    <div class="flex space-x-2 mb-4">
+                        <button id="tab-busqueda-req" class="api-tab-button active" onclick="showTab('busqueda', 'req')">Request Body</button>
+                        <button id="tab-busqueda-resp" class="api-tab-button" onclick="showTab('busqueda', 'resp')">Response OK (200)</button>
+                        <button id="tab-busqueda-err" class="api-tab-button" onclick="showTab('busqueda', 'err')">Errores (4xx)</button>
+                    </div>
+
+                    <div id="content-busqueda-req" class="api-tab-content">
+                        <pre>{
+    "auth_token": "string",
+    "mac_hash": "string"
+}</pre>
+                    </div>
+                    <div id="content-busqueda-resp" class="api-tab-content" style="display: none;">
+                        <pre>{
+    "status": "OK",
+    "costo_puntos": 100,
+    "area_confianza": {
+        "lat_centroide": "número (decimal)",
+        "lon_centroide": "número (decimal)",
+        "radio_metros": "número (decimal)"
+    },
+    "ruta_historica": [
+        {
+            "lat": "número (decimal)",
+            "lon": "número (decimal)",
+            "timestamp": "integer (Unix epoch)"
+        },
+        // ... max 10 objetos
+    ]
+}</pre>
+                    </div>
+                    <div id="content-busqueda-err" class="api-tab-content" style="display: none;">
+                        <table class="min-w-full bg-white border border-gray-300">
+                            <thead>
+                                <tr class="bg-gray-100">
+                                    <th class="py-2 px-4 border-b">Código de Error</th>
+                                    <th class="py-2 px-4 border-b">Significado</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="py-2 px-4 border-b font-mono">ERROR_SALDO_INSUFICIENTE</td>
+                                    <td class="py-2 px-4 border-b">El usuario no tiene 100 puntos para pagar la consulta.</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-2 px-4 border-b font-mono">ERROR_MAC_NO_ENCONTRADA</td>
+                                    <td class="py-2 px-4 border-b">El dispositivo no tiene registros recientes en la DB Principal.</td>
+                                </tr>
+                                <tr>
+                                    <td class="py-2 px-4 border-b font-mono">ERROR_PAGO_FALLIDO</td>
+                                    <td class="py-2 px-4 border-b">No se pudo bloquear el saldo de 100 puntos.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                
+                <div id="api-usuario" class="api-section" style="display: none;">
+                    <p class="text-gray-700 mb-6">Esta API se utiliza para obtener el estado actual de la cuenta del usuario, incluyendo su balance de puntos y los dispositivos que ha registrado localmente (la app sincronizaría esta lista con el servidor).</p>
+                    <div class="text-lg font-semibold mb-4"><span class="font-bold text-blue-600">GET</span> /api/v1/usuario</div>
+                    
+                    <div class="flex space-x-2 mb-4">
+                        <button id="tab-usuario-resp" class="api-tab-button active" onclick="showTab('usuario', 'resp')">Response OK (200)</button>
+                    </div>
+
+                    <div id="content-usuario-resp" class="api-tab-content">
+                        <pre>{
+    "status": "OK",
+    "user_id": "string",
+    "puntos_actuales": "integer",
+    "registros_antena": "integer",
+    "dispositivos_propios": [
+        {
+            "alias": "string (ej. Auriculares Sony)",
+            "mac_hash": "string"
+        },
+    ]
+}</pre>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="visualizaciones" class="mt-12">
+            <h2 class="text-3xl font-bold text-center text-[#B95C50] mb-8">Visualizaciones de Datos de Ejemplo</h2>
+            <p class="text-center text-gray-600 mb-8 max-w-3xl mx-auto">Los gráficos a continuación dan contexto a los datos manejados por las APIs, como la `ruta_historica` de una búsqueda o el balance de `puntos_actuales` de un usuario.</p>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div class="bg-white p-6 rounded-lg shadow-lg">
+                    <h3 class="text-xl font-semibold text-center mb-4">Ejemplo de `ruta_historica` (API Búsqueda)</h3>
+                    <p class="text-sm text-gray-600 text-center mb-4">Muestra los 10 últimos puntos de datos de ubicación (timestamp) devueltos por la API de Búsqueda, visualizando la trayectoria del dispositivo.</p>
+                    <div class="chart-container">
+                        <canvas id="rutaChart"></canvas>
+                    </div>
+                </div>
+                <div class="bg-white p-6 rounded-lg shadow-lg">
+                    <h3 class="text-xl font-semibold text-center mb-4">Ejemplo de `puntos_actuales` (API Usuario)</h3>
+                    <p class="text-sm text-gray-600 text-center mb-4">Visualiza el balance de un usuario, mostrando Puntos Ganados (por Antena) y Puntos Gastados (en Búsquedas).</p>
+                    <div class="chart-container">
+                        <canvas id="puntosChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="text-center p-6 text-gray-500 text-sm mt-8">
+        SPA interactivo generado a partir del reporte `Contratos_API_CACHAR.md`.
+    </footer>
+
+    <script>
+        let rutaChartInstance, puntosChartInstance;
+        const mainColor = '#B95C50';
+        const secondaryColor = '#D38A80';
+        const tertiaryColor = '#E5A9A1';
+
+        function wrapLabel(label) {
+            const maxLength = 16;
+            if (typeof label !== 'string' || label.length <= maxLength) {
+                return label;
+            }
+            const words = label.split(' ');
+            const lines = [];
+            let currentLine = '';
+            for (const word of words) {
+                if ((currentLine + ' ' + word).trim().length > maxLength) {
+                    if (currentLine) lines.push(currentLine.trim());
+                    currentLine = word;
+                } else {
+                    currentLine = (currentLine + ' ' + word).trim();
+                }
+            }
+            if (currentLine) {
+                lines.push(currentLine.trim());
+            }
+            return lines;
+        }
+
+        const tooltipTitleCallback = function(tooltipItems) {
+            const item = tooltipItems[0];
+            let label = item.chart.data.labels[item.dataIndex];
+            if (Array.isArray(label)) {
+                return label.join(' ');
+            } else {
+                return label;
+            }
+        };
+
+        const commonChartOptions = {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    labels: { color: '#333' }
+                },
+                tooltip: {
+                    callbacks: {
+                        title: tooltipTitleCallback
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    ticks: { color: '#555' },
+                    grid: { color: '#eee' }
+                },
+                x: {
+                    ticks: { color: '#555' },
+                    grid: { display: false }
+                }
+            }
+        };
+
+        function createRutaChart() {
+            if (rutaChartInstance) rutaChartInstance.destroy();
+            const ctx = document.getElementById('rutaChart').getContext('2d');
+            const timestamps = ['08:00', '08:30', '09:15', '10:00', '11:00', '11:15', '12:00', '12:30', '13:00', '13:05'];
+            rutaChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: timestamps,
+                    datasets: [{
+                        label: 'Nivel de Señal (RSSI Simulado)',
+                        data: [-60, -65, -62, -70, -75, -72, -80, -78, -85, -83],
+                        borderColor: mainColor,
+                        backgroundColor: secondaryColor + '80',
+                        fill: true,
+                        tension: 0.3
+                    }]
+                },
+                options: { ...commonChartOptions,
+                    plugins: { ...commonChartOptions.plugins,
+                        tooltip: {
+                            callbacks: {
+                                title: (tooltipItems) => `Hora: ${tooltipItems[0].label}`,
+                                label: (context) => ` RSSI: ${context.parsed.y} dBm`
+                            }
+                        }
+                    },
+                    scales: { ...commonChartOptions.scales,
+                        y: { ...commonChartOptions.scales.y,
+                            title: { display: true,
+                                text: 'Señal (dBm)'
+                            }
+                        },
+                        x: { ...commonChartOptions.scales.x,
+                            title: { display: true,
+                                text: 'Timestamp (Hora de Detección)'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function createPuntosChart() {
+            if (puntosChartInstance) puntosChartInstance.destroy();
+            const ctx = document.getElementById('puntosChart').getContext('2d');
+            const puntosGanados = 1250; 
+            const puntosGastados = 300; 
+            const puntosActuales = puntosGanados - puntosGastados;
+
+            puntosChartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Puntos Actuales', 'Puntos Gastados'],
+                    datasets: [{
+                        label: 'Balance de Puntos',
+                        data: [puntosActuales, puntosGastados],
+                        backgroundColor: [mainColor, tertiaryColor],
+                        borderColor: '#ffffff',
+                        borderWidth: 3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: '#333' }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => ` ${context.label}: ${context.parsed} Pts`
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function showAPI(apiName) {
+            document.querySelectorAll('.api-section').forEach(el => el.style.display = 'none');
+            document.querySelectorAll('.api-nav-button').forEach(el => el.classList.remove('active'));
+            
+            document.getElementById(`api-${apiName}`).style.display = 'block';
+            document.getElementById(`nav-${apiName}`).classList.add('active');
+            
+            showTab(apiName, 'req'); 
+
+            if (apiName === 'busqueda') {
+                if (!rutaChartInstance) createRutaChart();
+            }
+            if (apiName === 'usuario') {
+                if (!puntosChartInstance) createPuntosChart();
+            }
+        }
+
+        function showTab(apiName, tabName) {
+            document.querySelectorAll(`#api-${apiName} .api-tab-content`).forEach(el => el.style.display = 'none');
+            document.querySelectorAll(`#api-${apiName} .api-tab-button`).forEach(el => el.classList.remove('active'));
+            
+            const contentEl = document.getElementById(`content-${apiName}-${tabName}`);
+            if (contentEl) contentEl.style.display = 'block';
+            
+            const tabEl = document.getElementById(`tab-${apiName}-${tabName}`);
+            if (tabEl) tabEl.classList.add('active');
+        }
+
+        window.onload = () => {
+            showAPI('ingesta');
+            createRutaChart();
+            createPuntosChart();
+        };
+    </script>
+</body>
+</html>
