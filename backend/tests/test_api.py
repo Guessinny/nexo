@@ -359,3 +359,12 @@ def test_worker_rejects_spatial_outlier_and_monitor_30d(client: TestClient, db_s
     assert route.status_code == 200
     assert route.json()["mac_hash"] == mac
     assert len(route.json()["puntos"]) == 1
+
+
+def test_normalize_database_url():
+    from app.database import normalize_database_url
+
+    assert normalize_database_url("postgres://u:p@host/db") == "postgresql+psycopg://u:p@host/db"
+    assert normalize_database_url("postgresql://u:p@host/db") == "postgresql+psycopg://u:p@host/db"
+    assert normalize_database_url("postgresql+psycopg://u:p@host/db") == "postgresql+psycopg://u:p@host/db"
+    assert normalize_database_url("sqlite:///./local.db") == "sqlite:///./local.db"

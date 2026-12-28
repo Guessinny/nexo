@@ -1,0 +1,25 @@
+# Blueprint de despliegue gratuito para Nexo API en Render (Free Tier)
+# Conecta tu repositorio de GitHub en Render -> New -> Blueprint
+services:
+  - type: web
+    name: nexo-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false # Pega aquí la URL de Supabase Free o Neon Free (PostgreSQL + PostGIS)
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: MONITOR_API_KEY
+        generateValue: true
+      - key: MAX_GPS_PRECISION_METERS
+        value: "20.0"
+      - key: MIN_SPATIAL_UNIQUENESS_METERS
+        value: "4.5"
+      - key: MAX_FIFO_LOCATIONS_PER_MAC
+        value: "10"
+      - key: RAW_RETENTION_DAYS
+        value: "30"
