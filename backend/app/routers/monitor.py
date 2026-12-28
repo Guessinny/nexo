@@ -193,6 +193,7 @@ def get_monitor_cobertura(db: Session = Depends(get_db)):
     )
     ubicaciones = [
         {
+            "mac_hash": loc.mac_hash,
             "mac_label": f"{loc.mac_hash[:6]}…{loc.mac_hash[-4:]}" if len(loc.mac_hash) > 10 else loc.mac_hash,
             "lat": round(loc.lat, 6),
             "lon": round(loc.lon, 6),
@@ -216,3 +217,42 @@ def trigger_worker_processing(window_minutes: int = 5, db: Session = Depends(get
     stats = run_processing_cycle(db, window_minutes=window_minutes)
     stats["purgados_ttl"] = purge_old_raw_sightings(db)
     return stats
+
+
+@router.get("/ruta/{mac_query}", dependencies=[Depends(verify_monitor_key)])
+def get_device_route(mac_query: str, db: Session = Depends(get_db)):
+    """Devuelve la ruta cronológica (hasta 10 pts FIFO) para un mac_hash completo o prefijo."""
+    q = mac_query.strip().lower()
+    if len(q) < 4:
+        raise ApiError(status.HTTP_400_BAD_REQUEST, "ERROR_QUERY_CORTA", "Ingresa al menos 4 caracteres del mac_hash.")
+
+    target_mac = db.scalar(
+        select(DeviceLocation.mac_hash)
+        .where(DeviceLocation.mac_hash.like(f"{q}%"))
+        .order_by(DeviceLocation.observed_at.desc())
+        .limit(1)
+    )
+    if not target_mac:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "ERROR_MAC_NO_ENCONTRADA", "No se encontró ese mac_hash en DB Principal.")
+
+    locs = list(
+        db.scalars(
+            select(DeviceLocation)
+            .where(DeviceLocation.mac_hash == target_mac)
+            .order_by(DeviceLocation.observed_at.asc(), DeviceLocation.id.asc())
+        )
+    )
+    return {
+        "status": "OK",
+        "mac_hash": target_mac,
+        "puntos": [
+            {
+                "lat": round(loc.lat, 6),
+                "lon": round(loc.lon, 6),
+                "radio_metros": loc.confidence_radius_m,
+                "muestras": loc.sample_count,
+                "observed_at": _as_utc(loc.observed_at).isoformat(),
+            }
+            for loc in locs
+        ],
+    }

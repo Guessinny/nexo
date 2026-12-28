@@ -107,7 +107,7 @@ class SightingIn(BaseModel):
     lat: float = Field(ge=-90.0, le=90.0)
     lon: float = Field(ge=-180.0, le=180.0)
     timestamp: int = Field(gt=0)
-    precision_gps: float = Field(gt=0.0, le=500.0)
+    precision_gps: float = Field(gt=0.0, le=50000.0)
 
 
 class IngestaRequest(BaseModel):

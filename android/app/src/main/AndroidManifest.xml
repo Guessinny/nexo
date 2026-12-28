@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
+    <!-- Red para sincronización con API Nexo (POST /api/v1/ingesta) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Foreground Service + notificación persistente (evita cierres en HONOR/Android) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
@@ -21,8 +24,9 @@
 
     <application
         android:allowBackup="false"
-        android:label="Nexo BLE 0.2"
+        android:label="Nexo BLE 0.3"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
         <activity

@@ -1,0 +1,184 @@
+{
+  "archivo": "nexo_field_weekend.csv",
+  "tamano_kb": 505.0,
+  "inicio_local": "2026-12-24 14:02",
+  "fin_local": "2026-12-28 08:45",
+  "duracion_horas": 90.7,
+  "dias_aprox": 3.78,
+  "resumenes_validos": 7447,
+  "filas_corruptas": 7,
+  "paquetes_crudos_agregados": 93413,
+  "compresion_en_telefono_pct": 92.03,
+  "gps": {
+    "con_gps": 7447,
+    "pct_con_gps": 100.0,
+    "gps_le_20m": 6308,
+    "pct_le_20m": 84.7,
+    "gps_le_15m": 5866,
+    "gps_le_10m": 5096,
+    "precision_p10_m": 4.5,
+    "precision_mediana_m": 7.3,
+    "precision_p90_m": 27.5,
+    "extension_norte_sur_km": 401.3,
+    "extension_este_oeste_km": 389.72
+  },
+  "rssi": {
+    "min": -113,
+    "p10": -96.0,
+    "mediana": -88.0,
+    "p90": -70.0,
+    "max": -34
+  },
+  "dispositivos": {
+    "unicos": 3278,
+    "mac_estable": 1661,
+    "pct_estable": 50.7,
+    "mac_rotativa": 1617,
+    "pct_rotativa": 49.3,
+    "vistos_2_o_mas_ventanas": 1321,
+    "vistos_lapso_ge_1h": 10,
+    "vistos_lapso_ge_12h": 3,
+    "posibles_balizas_fijas_6h_60m": 0,
+    "dispositivos_moviles_ge_100m": 45,
+    "lecturas_bateria_gatt": 0
+  },
+  "cobertura_celdas_550m": {
+    "total": 74,
+    "alta": 9,
+    "media": 5,
+    "fria": 60
+  },
+  "resumenes_por_dia": {
+    "2026-12-24": 1312,
+    "2026-12-25": 799,
+    "2026-12-26": 3818,
+    "2026-12-27": 1432,
+    "2026-12-28": 86
+  },
+  "resumenes_por_hora": {
+    "00": 187,
+    "01": 0,
+    "02": 132,
+    "03": 6,
+    "04": 0,
+    "05": 0,
+    "06": 18,
+    "07": 104,
+    "08": 75,
+    "09": 43,
+    "10": 253,
+    "11": 157,
+    "12": 2623,
+    "13": 214,
+    "14": 268,
+    "15": 504,
+    "16": 607,
+    "17": 353,
+    "18": 523,
+    "19": 138,
+    "20": 464,
+    "21": 204,
+    "22": 273,
+    "23": 301
+  },
+  "proyeccion_real_30d": {
+    "resumenes_por_antena_dia": 1970.3,
+    "kb_por_antena_dia": 133.6,
+    "mb_por_antena_mes": 3.91,
+    "gb_100_antenas_mes": 0.38,
+    "gb_250_antenas_mes": 0.96,
+    "gb_1000_antenas_mes": 3.82
+  },
+  "top_10_dispositivos": [
+    {
+      "mac_hash": "5f99e76873eb6fd0",
+      "ventanas": 130,
+      "paquetes_crudos": 1354,
+      "estable": true,
+      "span_horas": 46.9,
+      "desplazamiento_max_m": 286207.2,
+      "rssi_mediana": -74.0
+    },
+    {
+      "mac_hash": "83497a0d3c625bf9",
+      "ventanas": 100,
+      "paquetes_crudos": 1450,
+      "estable": true,
+      "span_horas": 43.0,
+      "desplazamiento_max_m": 109030.0,
+      "rssi_mediana": -86.0
+    },
+    {
+      "mac_hash": "1c7dfb76f96a57bd",
+      "ventanas": 91,
+      "paquetes_crudos": 802,
+      "estable": true,
+      "span_horas": 78.6,
+      "desplazamiento_max_m": 555036.6,
+      "rssi_mediana": -82.0
+    },
+    {
+      "mac_hash": "728e93f83ccdb1ea",
+      "ventanas": 39,
+      "paquetes_crudos": 5308,
+      "estable": false,
+      "span_horas": 5.4,
+      "desplazamiento_max_m": 80.7,
+      "rssi_mediana": -77.0
+    },
+    {
+      "mac_hash": "25edd1d95239c5fa",
+      "ventanas": 39,
+      "paquetes_crudos": 3183,
+      "estable": true,
+      "span_horas": 5.4,
+      "desplazamiento_max_m": 80.7,
+      "rssi_mediana": -59.0
+    },
+    {
+      "mac_hash": "fece4be7c1a4d611",
+      "ventanas": 20,
+      "paquetes_crudos": 711,
+      "estable": true,
+      "span_horas": 0.9,
+      "desplazamiento_max_m": 18.5,
+      "rssi_mediana": -95.0
+    },
+    {
+      "mac_hash": "8b250dc25c1e50d8",
+      "ventanas": 18,
+      "paquetes_crudos": 171,
+      "estable": false,
+      "span_horas": 0.9,
+      "desplazamiento_max_m": 18.5,
+      "rssi_mediana": -92.5
+    },
+    {
+      "mac_hash": "0a9dd025d809aeea",
+      "ventanas": 17,
+      "paquetes_crudos": 298,
+      "estable": true,
+      "span_horas": 0.9,
+      "desplazamiento_max_m": 16.1,
+      "rssi_mediana": -96.0
+    },
+    {
+      "mac_hash": "7dce2e5d8f02081f",
+      "ventanas": 16,
+      "paquetes_crudos": 559,
+      "estable": true,
+      "span_horas": 3.5,
+      "desplazamiento_max_m": 10.6,
+      "rssi_mediana": -95.0
+    },
+    {
+      "mac_hash": "d3dd16fbd437b1ab",
+      "ventanas": 15,
+      "paquetes_crudos": 570,
+      "estable": true,
+      "span_horas": 3.5,
+      "desplazamiento_max_m": 86.1,
+      "rssi_mediana": -97.0
+    }
+  ]
+}

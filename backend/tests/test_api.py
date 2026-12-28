@@ -265,7 +265,7 @@ def test_worker_multilateration_haversine_fifo_and_ttl(client: TestClient, db_se
     from app.services.worker import purge_old_raw_sightings, run_processing_cycle
 
     mac = "abcdef0123456789"
-    base_time = datetime.now(timezone.utc) - timedelta(hours=2)
+    base_time = (datetime.now(timezone.utc) - timedelta(hours=2)).replace(minute=0, second=0, microsecond=0)
 
     # 2 lecturas en la misma ventana de 5 min -> deben fusionarse en 1 centroide ponderado
     db_session.add_all([
@@ -335,7 +335,7 @@ def test_worker_rejects_spatial_outlier_and_monitor_30d(client: TestClient, db_s
     from app.services.worker import run_processing_cycle
 
     mac = "outliertest00001"
-    ts = datetime.now(timezone.utc) - timedelta(hours=1)
+    ts = (datetime.now(timezone.utc) - timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
     # 2 lecturas legítimas cerca + 1 outlier a > 1 km en la misma ventana de 5 min
     db_session.add_all([
         RawSighting(reporter_user_id="a1", mac_hash=mac, rssi=-58, lat=19.43260, lon=-99.13320, precision_gps=5.0, observed_at=ts),
@@ -354,3 +354,8 @@ def test_worker_rejects_spatial_outlier_and_monitor_30d(client: TestClient, db_s
     metrics = client.get("/api/v1/monitor/metrics")
     assert metrics.status_code == 200
     assert len(metrics.json()["ingestas_por_dia"]) == 30
+
+    route = client.get(f"/api/v1/monitor/ruta/{mac[:6]}")
+    assert route.status_code == 200
+    assert route.json()["mac_hash"] == mac
+    assert len(route.json()["puntos"]) == 1

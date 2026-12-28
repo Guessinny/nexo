@@ -15,8 +15,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -35,7 +38,11 @@ import androidx.core.content.FileProvider
 import com.nexo.blepoc.ble.DetectedBleDevice
 import com.nexo.blepoc.ble.FieldStore
 import com.nexo.blepoc.ble.NexoAntennaService
+import com.nexo.blepoc.net.NexoApiClient
 import com.nexo.blepoc.ui.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
 class MainActivity : ComponentActivity() {
@@ -111,7 +118,7 @@ class MainActivity : ComponentActivity() {
                     val sendIntent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/csv"
                         putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(Intent.EXTRA_SUBJECT, "Nexo Field v0.2 (${state.savedSummaryRows} resúmenes)")
+                        putExtra(Intent.EXTRA_SUBJECT, "Nexo Field v0.3 (${state.savedSummaryRows} resúmenes)")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     context.startActivity(Intent.createChooser(sendIntent, "Compartir archivo CSV"))
@@ -121,7 +128,7 @@ class MainActivity : ComponentActivity() {
                     AlertDialog(
                         onDismissRequest = { showClearDialog = false },
                         title = { Text("¿Limpiar buffer guardado?") },
-                        text = { Text("Se borrarán los ${state.savedSummaryRows} resúmenes locales. Asegúrate de haber exportado el CSV antes.") },
+                        text = { Text("Se borrarán los ${state.savedSummaryRows} resúmenes locales. Asegúrate de haber subido o exportado el CSV antes.") },
                         confirmButton = {
                             TextButton(onClick = {
                                 sendServiceAction(context, NexoAntennaService.ACTION_CLEAR_STORE)
@@ -156,6 +163,12 @@ class MainActivity : ComponentActivity() {
                                 label = { Text("Desafío") },
                                 icon = { Text("🔒") },
                             )
+                            NavigationBarItem(
+                                selected = selectedTab == 3,
+                                onClick = { selectedTab = 3 },
+                                label = { Text("Nube") },
+                                icon = { Text("☁️") },
+                            )
                         }
                     },
                 ) { innerPadding ->
@@ -170,7 +183,7 @@ class MainActivity : ComponentActivity() {
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("nexo · Antena v0.2", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = NexoText)
+                            Text("nexo · Antena v0.3", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = NexoText)
                             val gpsBadge = state.precisionGps?.let { "GPS ±${"%.0f".format(it)}m" } ?: "GPS esperando"
                             Text(
                                 gpsBadge,
@@ -210,6 +223,12 @@ class MainActivity : ComponentActivity() {
                                 onPathLossChange = { pathLossN = it },
                             )
                             2 -> ChallengeTab(devices = state.devices)
+                            3 -> CloudSyncTab(
+                                savedRows = state.savedSummaryRows,
+                                onUploadedAndCleared = {
+                                    sendServiceAction(context, NexoAntennaService.ACTION_CLEAR_STORE)
+                                },
+                            )
                         }
                     }
                 }
@@ -406,6 +425,141 @@ private fun ChallengeTab(devices: List<DetectedBleDevice>) {
                 color = if (matched) NexoTeal else NexoAmber,
                 fontWeight = FontWeight.SemiBold,
             )
+        }
+    }
+}
+
+@Composable
+private fun CloudSyncTab(savedRows: Int, onUploadedAndCleared: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefs = remember { context.getSharedPreferences("nexo_cloud_prefs", Context.MODE_PRIVATE) }
+
+    var baseUrl by remember { mutableStateOf(prefs.getString("base_url", "http://192.168.1.100:8000") ?: "") }
+    var email by remember { mutableStateOf(prefs.getString("email", "honor_real@nexoapp.com") ?: "") }
+    var nickname by remember { mutableStateOf(prefs.getString("nickname", "honor_eli_nx9") ?: "") }
+    var password by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf(prefs.getString("token", "") ?: "") }
+    var statusMsg by remember {
+        mutableStateOf(if (token.isNotBlank()) "Sesión activa lista para sincronizar." else "Configura tu servidor Nexo e inicia sesión.")
+    }
+    var busy by remember { mutableStateOf(false) }
+
+    fun savePrefs(newToken: String) {
+        token = newToken
+        prefs.edit()
+            .putString("base_url", baseUrl.trim())
+            .putString("email", email.trim())
+            .putString("nickname", nickname.trim())
+            .putString("token", newToken)
+            .apply()
+    }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
+    ) {
+        Surface(color = NexoNavyCard, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Sincronización directa (API v1)", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = NexoText)
+                Text("Envía tus resúmenes guardados directo a POST /api/v1/ingesta y limpia el disco tras HTTP 200 OK.", fontSize = 12.sp, color = NexoMuted)
+                OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it }, label = { Text("URL servidor Nexo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Correo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = nickname, onValueChange = { nickname = it }, label = { Text("Nickname (registro)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Contraseña") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) { NexoApiClient.login(baseUrl, email, password) }
+                                if (res.ok) {
+                                    val tk = res.body?.optString("access_token") ?: ""
+                                    withContext(Dispatchers.IO) { NexoApiClient.setAntennaActive(baseUrl, tk, true) }
+                                    savePrefs(tk)
+                                    statusMsg = "✓ Sesión iniciada y antena activada."
+                                } else {
+                                    statusMsg = "Error login: ${res.message}"
+                                }
+                                busy = false
+                            }
+                        },
+                    ) { Text("Entrar") }
+                    OutlinedButton(
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) { NexoApiClient.register(baseUrl, email, nickname, password) }
+                                if (res.ok) {
+                                    val tk = res.body?.optString("access_token") ?: ""
+                                    withContext(Dispatchers.IO) { NexoApiClient.setAntennaActive(baseUrl, tk, true) }
+                                    savePrefs(tk)
+                                    statusMsg = "✓ Cuenta creada (+500 pts bono antena)."
+                                } else {
+                                    statusMsg = "Error registro: ${res.message}"
+                                }
+                                busy = false
+                            }
+                        },
+                    ) { Text("Crear cuenta") }
+                }
+            }
+        }
+
+        Surface(color = NexoNavyCard, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Pendientes en disco: $savedRows resúmenes", fontWeight = FontWeight.SemiBold, color = NexoText)
+                Button(
+                    enabled = !busy && token.isNotBlank() && savedRows > 0,
+                    colors = ButtonDefaults.buttonColors(containerColor = NexoTeal),
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        busy = true
+                        statusMsg = "Subiendo lotes a Nexo…"
+                        scope.launch {
+                            val resultText = withContext(Dispatchers.IO) {
+                                val rows = FieldStore(context).readPendingForUpload()
+                                if (rows.isEmpty()) return@withContext "No hay lecturas locales para subir."
+                                var totalAceptados = 0
+                                var totalDescartados = 0
+                                var totalPuntos = 0
+                                for (chunk in rows.chunked(400)) {
+                                    val res = NexoApiClient.uploadBatch(baseUrl, token, chunk)
+                                    if (!res.ok) return@withContext "Error en subida (${res.code}): ${res.message}"
+                                    totalAceptados += res.body?.optInt("aceptados") ?: 0
+                                    totalDescartados += res.body?.optInt("descartados") ?: 0
+                                    totalPuntos += res.body?.optInt("puntos_ganados") ?: 0
+                                }
+                                "OK:$totalAceptados:$totalDescartados:$totalPuntos"
+                            }
+                            if (resultText.startsWith("OK:")) {
+                                val p = resultText.split(":")
+                                onUploadedAndCleared()
+                                statusMsg = "✓ Subidos ${p[1]} (${p[2]} desc. GPS) · +${p[3]} pts. Buffer local limpiado."
+                            } else {
+                                statusMsg = resultText
+                            }
+                            busy = false
+                        }
+                    },
+                ) {
+                    Text("Subir ahora y limpiar buffer", fontWeight = FontWeight.Bold)
+                }
+                Text(statusMsg, fontSize = 12.sp, color = if (statusMsg.startsWith("✓")) NexoTeal else NexoMuted)
+            }
         }
     }
 }

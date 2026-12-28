@@ -312,7 +312,14 @@
         </table>
       </div>
       <div class="card">
-        <div class="section-head"><h2>Últimas Ubicaciones Depuradas</h2></div>
+        <div class="section-head">
+          <h2>Últimas Ubicaciones Depuradas</h2>
+          <div class="controls">
+            <input id="macSearch" placeholder="Buscar mac_hash (ej. 5f99e7)" style="background:var(--navy-soft);color:var(--text);border:1px solid var(--border);padding:6px 10px;border-radius:8px;font-size:0.8rem;width:190px;" />
+            <button onclick="loadRouteFromInput()">Ver ruta</button>
+            <button onclick="clearRoute()">Limpiar</button>
+          </div>
+        </div>
         <table>
           <thead><tr><th>MAC Hash</th><th>Radio</th><th>Muestras</th><th>Coordenadas</th></tr></thead>
           <tbody id="tblUbicaciones"><tr><td colspan="4" class="empty">Aún no hay ubicaciones depuradas.</td></tr></tbody>
@@ -322,7 +329,7 @@
   </main>
 
   <script>
-    let map, zonasLayer, depLayer, chartIngesta, chartRed;
+    let map, zonasLayer, depLayer, routeLayer, chartIngesta, chartRed;
     let lastCoverage = { zonas: [], ubicaciones_depuradas: [] };
     let lastMetrics = null;
     let fittedOnce = false;
@@ -341,6 +348,7 @@
       }).addTo(map);
       zonasLayer = L.layerGroup().addTo(map);
       depLayer = L.layerGroup().addTo(map);
+      routeLayer = L.layerGroup().addTo(map);
     }
 
     function initCharts() {
@@ -516,13 +524,71 @@
         return;
       }
       tb.innerHTML = items.map((u) => `
-        <tr>
+        <tr style="cursor:pointer" title="Clic para dibujar ruta FIFO en el mapa" onclick="loadRoute('${u.mac_hash}')">
           <td><code>${u.mac_label}</code></td>
           <td>±${u.radio_metros} m</td>
           <td>${u.muestras}</td>
           <td>${u.lat.toFixed(4)}, ${u.lon.toFixed(4)}</td>
         </tr>
       `).join("");
+    }
+
+    function clearRoute() {
+      if (routeLayer) routeLayer.clearLayers();
+      document.getElementById("macSearch").value = "";
+    }
+
+    function loadRouteFromInput() {
+      const q = document.getElementById("macSearch").value.trim();
+      if (q) loadRoute(q);
+    }
+
+    async function loadRoute(macQuery) {
+      const text = document.getElementById("statusText");
+      try {
+        const res = await fetch(`/api/v1/monitor/ruta/${encodeURIComponent(macQuery)}`);
+        const data = await res.json();
+        if (!res.ok) {
+          text.textContent = data.mensaje || "No se encontró ruta";
+          return;
+        }
+        routeLayer.clearLayers();
+        const coords = data.puntos.map((p) => [p.lat, p.lon]);
+        if (coords.length > 1) {
+          L.polyline(coords, { color: "#00c2a8", weight: 3.5, opacity: 0.95 }).addTo(routeLayer);
+        }
+        data.puntos.forEach((p, idx) => {
+          const isLast = idx === data.puntos.length - 1;
+          L.circleMarker([p.lat, p.lon], {
+            radius: isLast ? 8 : 5,
+            color: "#ffffff",
+            weight: 2,
+            fillColor: isLast ? "#00c2a8" : "#38bdf8",
+            fillOpacity: 1,
+          }).bindPopup(
+            `<b>#${idx + 1} · ${isLast ? "Última ubicación" : "Histórico"}</b><br/>` +
+            `MAC: <code>${data.mac_hash}</code><br/>` +
+            `Radio: ±${p.radio_metros} m<br/>` +
+            `Fecha: ${new Date(p.observed_at).toLocaleString("es-MX")}`
+          ).addTo(routeLayer);
+          if (isLast) {
+            L.circle([p.lat, p.lon], {
+              color: "#00c2a8",
+              fillColor: "#00c2a8",
+              fillOpacity: 0.18,
+              weight: 1.5,
+              radius: Math.max(10, p.radio_metros),
+            }).addTo(routeLayer);
+          }
+        });
+        if (coords.length > 0 && map) {
+          map.fitBounds(coords, { padding: [40, 40], maxZoom: 15 });
+          window.scrollTo({ top: 180, behavior: "smooth" });
+        }
+        text.textContent = `Ruta ${data.mac_hash.slice(0, 8)}… (${data.puntos.length} pts FIFO)`;
+      } catch (err) {
+        text.textContent = "Error al cargar ruta";
+      }
     }
 
     async function refreshAll() {
