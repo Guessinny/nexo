@@ -34,6 +34,7 @@ object NexoApiClient {
 
     const val DEFAULT_BASE_URL = "https://nexo-e0m0.onrender.com"
     const val PREFS_NAME = "nexo_cloud_prefs"
+    const val APP_VERSION = "0.5.0-pilot"
 
     private fun request(
         baseUrl: String,
@@ -179,6 +180,7 @@ object NexoApiClient {
         }
         val body = JSONObject()
             .put("api_version", "1.0")
+            .put("app_version", APP_VERSION)
             .put("session_minutes", 5)
             .put("dispositivos", arr)
         return request(baseUrl, "POST", "/api/v1/ingesta", body, bearerToken = token)
@@ -209,6 +211,7 @@ object NexoApiClient {
             if (arr.length() == 0) continue
             val body = JSONObject()
                 .put("api_version", "1.0")
+                .put("app_version", APP_VERSION)
                 .put("session_minutes", 5)
                 .put("dispositivos", arr)
             val res = authedRequest(context, "POST", "/api/v1/ingesta", body)

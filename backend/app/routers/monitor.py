@@ -104,6 +104,20 @@ def get_monitor_metrics(db: Session = Depends(get_db)):
         db.scalars(select(User).order_by(User.created_at.desc()).limit(6))
     )
 
+    # Distribución de versiones instaladas entre usuarios activos
+    version_rows = db.execute(
+        select(User.app_version, func.count(User.id))
+        .where(User.antenna_active.is_(True))
+        .group_by(User.app_version)
+    ).all()
+    versiones_app = sorted(
+        [
+            {"version": (v or "≤ 0.4 / sin dato"), "usuarios": int(c)}
+            for v, c in version_rows
+        ],
+        key=lambda x: (-x["usuarios"], x["version"]),
+    )
+
     return {
         "status": "OK",
         "timestamp": now.isoformat(),
@@ -136,11 +150,13 @@ def get_monitor_metrics(db: Session = Depends(get_db)):
             {"hora": h, "cantidad": c} for h, c in buckets.items()
         ],
         "ingestas_por_dia": ingestas_por_dia,
+        "versiones_app": versiones_app,
         "actividad_reciente": [
             {
                 "nickname": u.nickname,
                 "antena_activa": u.antenna_active,
                 "mfa": u.mfa_enabled,
+                "app_version": u.app_version or "≤ 0.4",
                 "registros_antena": u.registros_antena,
                 "creado": _as_utc(u.created_at).isoformat(),
             }

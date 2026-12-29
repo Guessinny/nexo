@@ -217,6 +217,7 @@ def test_monitor_dashboard_metrics_and_coverage(client: TestClient, db_session: 
         "/api/v1/ingesta",
         headers=headers,
         json={
+            "app_version": "0.5.0-pilot",
             "session_minutes": 30,
             "dispositivos": [
                 {"mac_hash": "0011223344556677", "rssi": -62, "lat": 19.4326, "lon": -99.1332, "timestamp": now_ts, "precision_gps": 5.0},
@@ -250,6 +251,8 @@ def test_monitor_dashboard_metrics_and_coverage(client: TestClient, db_session: 
     assert m["bases"]["cruda_pendientes"] == 2
     assert m["bases"]["depurada_total"] == 1
     assert len(m["ingestas_por_hora"]) == 12
+    assert m["versiones_app"] == [{"version": "0.5.0-pilot", "usuarios": 1}]
+    assert m["actividad_reciente"][0]["app_version"] == "0.5.0-pilot"
 
     cov = client.get("/api/v1/monitor/cobertura")
     assert cov.status_code == 200

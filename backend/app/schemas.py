@@ -112,6 +112,7 @@ class SightingIn(BaseModel):
 
 class IngestaRequest(BaseModel):
     api_version: str = "1.0"
+    app_version: str | None = Field(default=None, max_length=32)
     session_minutes: int = Field(default=0, ge=0, le=1440)
     dispositivos: list[SightingIn] = Field(min_length=1, max_length=1000)
 

@@ -308,10 +308,13 @@
 
     <section class="tables-grid">
       <div class="card">
-        <div class="section-head"><h2>Actividad Reciente de Usuarios</h2></div>
+        <div class="section-head">
+          <h2>Actividad Reciente de Usuarios</h2>
+          <div id="versionPills" class="controls"></div>
+        </div>
         <table>
-          <thead><tr><th>Nickname</th><th>Antena</th><th>MFA</th><th>Reportes</th></tr></thead>
-          <tbody id="tblUsuarios"><tr><td colspan="4" class="empty">Sin usuarios registrados aún.</td></tr></tbody>
+          <thead><tr><th>Nickname</th><th>Antena</th><th>Versión</th><th>MFA</th><th>Reportes</th></tr></thead>
+          <tbody id="tblUsuarios"><tr><td colspan="5" class="empty">Sin usuarios registrados aún.</td></tr></tbody>
         </table>
       </div>
       <div class="card">
@@ -504,14 +507,22 @@
         chartRed.update("none");
       }
 
+      const vp = document.getElementById("versionPills");
+      if (vp && m.versiones_app) {
+        vp.innerHTML = m.versiones_app
+          .map((x) => `<span class="badge">${x.version}: ${x.usuarios}</span>`)
+          .join("");
+      }
+
       const tb = document.getElementById("tblUsuarios");
       if (!m.actividad_reciente.length) {
-        tb.innerHTML = '<tr><td colspan="4" class="empty">Sin usuarios registrados aún.</td></tr>';
+        tb.innerHTML = '<tr><td colspan="5" class="empty">Sin usuarios registrados aún.</td></tr>';
       } else {
         tb.innerHTML = m.actividad_reciente.map((u) => `
           <tr>
             <td><strong>${u.nickname}</strong></td>
             <td><span class="badge ${u.antena_activa ? "" : "off"}">${u.antena_activa ? "Activa" : "Inactiva"}</span></td>
+            <td><code>${u.app_version || "≤ 0.4"}</code></td>
             <td><span class="badge ${u.mfa ? "" : "off"}">${u.mfa ? "Sí" : "No"}</span></td>
             <td>${u.registros_antena}</td>
           </tr>

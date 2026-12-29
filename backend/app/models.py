@@ -36,6 +36,7 @@ class User(Base):
     antenna_active: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     welcome_bonus_claimed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     registros_antena: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    app_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 

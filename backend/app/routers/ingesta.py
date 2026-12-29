@@ -26,6 +26,9 @@ def ingest_sightings(
             "Activa tu Antena Móvil antes de enviar lecturas.",
         )
 
+    if payload.app_version and payload.app_version.strip():
+        current_user.app_version = payload.app_version.strip()[:32]
+
     settings = get_settings()
     aceptados = 0
     descartados = 0
