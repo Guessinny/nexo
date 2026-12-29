@@ -41,6 +41,17 @@ def create_app() -> FastAPI:
     async def api_error_handler(_request: Request, exc: ApiError):
         return JSONResponse(status_code=exc.status_code, content=exc.detail)
 
+    @app.get("/", tags=["Sistema"])
+    def root():
+        return {
+            "status": "OK",
+            "service": settings.app_name,
+            "version": settings.api_version,
+            "health": "/health",
+            "docs": "/docs",
+            "monitor": "/monitor",
+        }
+
     @app.get("/health", tags=["Sistema"])
     def health():
         return {"status": "OK", "service": settings.app_name, "version": settings.api_version}
