@@ -1,11 +1,15 @@
 package com.nexo.blepoc
 
 import android.Manifest
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -38,12 +42,12 @@ import androidx.core.content.FileProvider
 import com.nexo.blepoc.ble.DetectedBleDevice
 import com.nexo.blepoc.ble.FieldStore
 import com.nexo.blepoc.ble.NexoAntennaService
+import com.nexo.blepoc.net.CloudDevice
 import com.nexo.blepoc.net.NexoApiClient
 import com.nexo.blepoc.ui.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.random.Random
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,13 +55,6 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             NexoTheme {
-                val state by NexoAntennaService.state.collectAsState()
-                var selectedTab by remember { mutableIntStateOf(0) }
-                var selectedAddress by remember { mutableStateOf<String?>(null) }
-                var txPower by remember { mutableFloatStateOf(-59f) }
-                var pathLossN by remember { mutableFloatStateOf(2.2f) }
-                var showClearDialog by remember { mutableStateOf(false) }
-
                 val context = LocalContext.current
                 val prefs = remember { context.getSharedPreferences(NexoApiClient.PREFS_NAME, Context.MODE_PRIVATE) }
                 var privacyAccepted by remember { mutableStateOf(prefs.getBoolean("privacy_accepted", false)) }
@@ -72,7 +69,19 @@ class MainActivity : ComponentActivity() {
                     return@NexoTheme
                 }
 
-                // Activar LOW_LATENCY solo en pestaña Radar Hot/Cold para ahorrar batería
+                val state by NexoAntennaService.state.collectAsState()
+                var selectedTab by remember { mutableIntStateOf(0) }
+                var selectedAddress by remember { mutableStateOf<String?>(null) }
+                var prefillAlias by remember { mutableStateOf("") }
+                var prefillMacHash by remember { mutableStateOf("") }
+                var prefillBattery by remember { mutableStateOf<Int?>(null) }
+                var txPower by remember { mutableFloatStateOf(-59f) }
+                var pathLossN by remember { mutableFloatStateOf(2.2f) }
+                var showClearDialog by remember { mutableStateOf(false) }
+                var showBtOffDialog by remember { mutableStateOf(false) }
+                var showGpsOffDialog by remember { mutableStateOf(false) }
+
+                // LOW_LATENCY continuo solo en Radar Hot/Cold; en el resto aplica duty cycling inteligente
                 LaunchedEffect(selectedTab) {
                     sendServiceAction(context, NexoAntennaService.ACTION_SET_HIGH_ACCURACY) {
                         putExtra(NexoAntennaService.EXTRA_HIGH_ACCURACY, selectedTab == 1)
@@ -92,6 +101,15 @@ class MainActivity : ComponentActivity() {
                     }.toTypedArray()
                 }
 
+                val btEnableLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.StartActivityForResult()
+                ) {
+                    if (isBluetoothEnabled(context)) {
+                        if (!isLocationEnabled(context)) showGpsOffDialog = true
+                        else startAntennaService(context)
+                    }
+                }
+
                 val permissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions()
                 ) { grants ->
@@ -101,22 +119,30 @@ class MainActivity : ComponentActivity() {
                     } else true
                     val locOk = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true
                     if (bleOk && locOk) {
-                        startAntennaService(context)
+                        when {
+                            !isBluetoothEnabled(context) -> showBtOffDialog = true
+                            !isLocationEnabled(context) -> showGpsOffDialog = true
+                            else -> startAntennaService(context)
+                        }
                     }
                 }
 
                 fun toggleScan() {
                     if (state.isScanning) {
                         sendServiceAction(context, NexoAntennaService.ACTION_STOP)
-                    } else {
-                        val coreGranted = requiredPermissions
-                            .filter { it != Manifest.permission.POST_NOTIFICATIONS }
-                            .all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
-                        if (coreGranted) {
-                            startAntennaService(context)
-                        } else {
-                            permissionLauncher.launch(requiredPermissions)
-                        }
+                        return
+                    }
+                    val coreGranted = requiredPermissions
+                        .filter { it != Manifest.permission.POST_NOTIFICATIONS }
+                        .all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+                    if (!coreGranted) {
+                        permissionLauncher.launch(requiredPermissions)
+                        return
+                    }
+                    when {
+                        !isBluetoothEnabled(context) -> showBtOffDialog = true
+                        !isLocationEnabled(context) -> showGpsOffDialog = true
+                        else -> startAntennaService(context)
                     }
                 }
 
@@ -130,10 +156,57 @@ class MainActivity : ComponentActivity() {
                     val sendIntent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/csv"
                         putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(Intent.EXTRA_SUBJECT, "Nexo Field v0.3 (${state.savedSummaryRows} resúmenes)")
+                        putExtra(Intent.EXTRA_SUBJECT, "Nexo Field v0.5 (${state.savedSummaryRows} resúmenes)")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     context.startActivity(Intent.createChooser(sendIntent, "Compartir archivo CSV"))
+                }
+
+                if (showBtOffDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showBtOffDialog = false },
+                        title = { Text("Bluetooth apagado") },
+                        text = { Text("Tu Bluetooth está apagado. Actívalo para que Nexo pueda detectar dispositivos cercanos y aportar a la red.") },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    showBtOffDialog = false
+                                    try {
+                                        btEnableLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+                                    } catch (_: Exception) {
+                                        context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = NexoTeal),
+                            ) { Text("Activar Bluetooth", color = NexoNavy, fontWeight = FontWeight.Bold) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showBtOffDialog = false }) { Text("Cancelar") }
+                        },
+                    )
+                }
+
+                if (showGpsOffDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showGpsOffDialog = false },
+                        title = { Text("Ubicación (GPS) apagada") },
+                        text = { Text("Activa la Ubicación del teléfono para registrar coordenadas válidas y ajustar automáticamente el ahorro de batería según tu velocidad.") },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    showGpsOffDialog = false
+                                    context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = NexoTeal),
+                            ) { Text("Abrir Ubicación", color = NexoNavy, fontWeight = FontWeight.Bold) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                showGpsOffDialog = false
+                                startAntennaService(context)
+                            }) { Text("Continuar igual") }
+                        },
+                    )
                 }
 
                 if (showClearDialog) {
@@ -172,7 +245,7 @@ class MainActivity : ComponentActivity() {
                             NavigationBarItem(
                                 selected = selectedTab == 2,
                                 onClick = { selectedTab = 2 },
-                                label = { Text("Desafío") },
+                                label = { Text("Equipos") },
                                 icon = { Text("🔒") },
                             )
                             NavigationBarItem(
@@ -195,7 +268,7 @@ class MainActivity : ComponentActivity() {
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("nexo · Antena v0.4", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = NexoText)
+                            Text("nexo · v0.5", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = NexoText)
                             val gpsBadge = state.precisionGps?.let { "GPS ±${"%.0f".format(it)}m" } ?: "GPS esperando"
                             Text(
                                 gpsBadge,
@@ -212,6 +285,8 @@ class MainActivity : ComponentActivity() {
                                 isScanning = state.isScanning,
                                 savedRows = state.savedSummaryRows,
                                 totalRaw = state.totalRawPackets,
+                                powerProfile = state.powerProfile,
+                                phoneBatteryPct = state.phoneBatteryPct,
                                 txPower = txPower,
                                 pathLossN = pathLossN,
                                 onToggleScan = ::toggleScan,
@@ -221,6 +296,12 @@ class MainActivity : ComponentActivity() {
                                     sendServiceAction(context, NexoAntennaService.ACTION_READ_BATTERY) {
                                         putExtra(NexoAntennaService.EXTRA_DEVICE_ADDRESS, dev.address)
                                     }
+                                },
+                                onRegisterDevice = { dev ->
+                                    prefillAlias = if (dev.name != "(Sin nombre)") dev.name else ""
+                                    prefillMacHash = dev.macHash
+                                    prefillBattery = dev.batteryLevel
+                                    selectedTab = 2
                                 },
                                 onOpenRadar = {
                                     selectedAddress = it.address
@@ -234,7 +315,12 @@ class MainActivity : ComponentActivity() {
                                 onTxPowerChange = { txPower = it },
                                 onPathLossChange = { pathLossN = it },
                             )
-                            2 -> ChallengeTab(devices = state.devices)
+                            2 -> DevicesTab(
+                                scannedDevices = state.devices,
+                                prefillAlias = prefillAlias,
+                                prefillMacHash = prefillMacHash,
+                                prefillBattery = prefillBattery,
+                            )
                             3 -> CloudSyncTab(
                                 savedRows = state.savedSummaryRows,
                                 onUploadedAndCleared = {
@@ -247,6 +333,16 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+private fun isBluetoothEnabled(context: Context): Boolean {
+    val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+    return bm.adapter?.isEnabled == true
+}
+
+private fun isLocationEnabled(context: Context): Boolean {
+    val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    return lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
 }
 
 private fun startAntennaService(context: Context) {
@@ -265,17 +361,55 @@ private fun sendServiceAction(context: Context, action: String, extras: Intent.(
 }
 
 @Composable
+private fun PrivacyConsentScreen(onAccept: () -> Unit) {
+    Surface(color = NexoNavy, modifier = Modifier.fillMaxSize()) {
+        Column(
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.Start,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+        ) {
+            Text("nexo", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = NexoTeal)
+            Spacer(Modifier.height(6.dp))
+            Text("Tu Privacidad, Nuestra Prioridad", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = NexoText)
+            Spacer(Modifier.height(14.dp))
+            Surface(color = NexoNavyCard, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Gracias por apoyar el piloto cerrado de Nexo. Antes de comenzar:", fontSize = 13.sp, color = NexoText)
+                    Text("• Solo se envía mac_hash anónimo, señal RSSI, coordenadas GPS y hora.", fontSize = 13.sp, color = NexoMuted)
+                    Text("• Nunca se guardan nombres personales ni nombres Bluetooth de terceros.", fontSize = 13.sp, color = NexoMuted)
+                    Text("• Los datos locales se borran del teléfono tras confirmarse la subida.", fontSize = 13.sp, color = NexoMuted)
+                    Text("• El escaneo se adapta a tu movimiento para cuidar tu batería.", fontSize = 13.sp, color = NexoMuted)
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            Button(
+                onClick = onAccept,
+                colors = ButtonDefaults.buttonColors(containerColor = NexoTeal),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Aceptar y continuar", fontWeight = FontWeight.Bold, color = NexoNavy)
+            }
+        }
+    }
+}
+
+@Composable
 private fun ScannerTab(
     devices: List<DetectedBleDevice>,
     isScanning: Boolean,
     savedRows: Int,
     totalRaw: Long,
+    powerProfile: String,
+    phoneBatteryPct: Int,
     txPower: Float,
     pathLossN: Float,
     onToggleScan: () -> Unit,
     onExportCsv: () -> Unit,
     onClear: () -> Unit,
     onReadBattery: (DetectedBleDevice) -> Unit,
+    onRegisterDevice: (DetectedBleDevice) -> Unit,
     onOpenRadar: (DetectedBleDevice) -> Unit,
 ) {
     val stableCount = devices.count { !it.isLocallyAdministeredMac }
@@ -287,17 +421,28 @@ private fun ScannerTab(
             colors = ButtonDefaults.buttonColors(containerColor = if (isScanning) NexoCoral else NexoTeal),
             modifier = Modifier.weight(1f),
         ) {
-            Text(if (isScanning) "Detener" else "Iniciar Antena", fontWeight = FontWeight.Bold)
+            Text(
+                if (isScanning) "Detener" else "Iniciar Antena",
+                fontWeight = FontWeight.Bold,
+                color = if (isScanning) NexoText else NexoNavy,
+            )
         }
-        OutlinedButton(onClick = onExportCsv, enabled = savedRows > 0) {
-            Text("CSV")
-        }
-        OutlinedButton(onClick = onClear, enabled = savedRows > 0 || totalRaw > 0) {
-            Text("Limpiar")
+        OutlinedButton(onClick = onExportCsv, enabled = savedRows > 0) { Text("CSV") }
+        OutlinedButton(onClick = onClear, enabled = savedRows > 0 || totalRaw > 0) { Text("Limpiar") }
+    }
+
+    Spacer(Modifier.height(8.dp))
+    Surface(color = NexoNavySoft, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Text("Modo energía: $powerProfile", fontSize = 11.sp, color = NexoTeal, fontWeight = FontWeight.SemiBold)
+            Text("Batería móvil: $phoneBatteryPct%", fontSize = 11.sp, color = NexoMuted)
         }
     }
 
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         StatChip("En disco", "$savedRows", NexoTeal, Modifier.weight(1f))
         StatChip("Estables", "$stableCount", NexoText, Modifier.weight(1f))
@@ -335,14 +480,15 @@ private fun ScannerTab(
                         color = NexoMuted,
                     )
                     Spacer(Modifier.height(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Batería: ${dev.batteryLevel?.let { "$it%" } ?: "—"}",
+                            "Bat: ${dev.batteryLevel?.let { "$it%" } ?: "—"}",
                             fontSize = 12.sp,
                             color = NexoText,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = { onReadBattery(dev) }) { Text("Leer GATT") }
+                        TextButton(onClick = { onRegisterDevice(dev) }) { Text("+ Registrar") }
+                        TextButton(onClick = { onReadBattery(dev) }) { Text("GATT") }
                         TextButton(onClick = { onOpenRadar(dev) }) { Text("Radar") }
                     }
                 }
@@ -413,64 +559,202 @@ private fun HotColdTab(
 }
 
 @Composable
-private fun ChallengeTab(devices: List<DetectedBleDevice>) {
+private fun DevicesTab(
+    scannedDevices: List<DetectedBleDevice>,
+    prefillAlias: String,
+    prefillMacHash: String,
+    prefillBattery: Int?,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
-    var code by remember { mutableStateOf(generateLocalCode()) }
-    val matched = devices.any { it.name.equals(code, ignoreCase = true) }
 
-    Surface(color = NexoNavyCard, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Prueba local Desafío-Respuesta", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = NexoText)
-            Text(
-                "Renombra temporalmente tu dispositivo Bluetooth de prueba al siguiente código y mantén activa la Antena:",
-                fontSize = 13.sp,
-                color = NexoMuted,
-            )
-            Text(code, fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = NexoTeal)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { clipboard.setText(AnnotatedString(code)) }) { Text("Copiar código") }
-                OutlinedButton(onClick = { code = generateLocalCode() }) { Text("Nuevo código") }
+    var alias by remember(prefillAlias) { mutableStateOf(prefillAlias) }
+    var macHash by remember(prefillMacHash) { mutableStateOf(prefillMacHash) }
+    var cloudDevices by remember { mutableStateOf<List<CloudDevice>>(emptyList()) }
+    var puntos by remember { mutableStateOf<Int?>(null) }
+    var activeChallengeDeviceId by remember { mutableStateOf<String?>(null) }
+    var activeChallengeCode by remember { mutableStateOf<String?>(null) }
+    var statusMsg by remember { mutableStateOf("Pulsa 'Actualizar' o registra un equipo desde Antena.") }
+    var busy by remember { mutableStateOf(false) }
+
+    fun refreshCloudDevices() {
+        busy = true
+        scope.launch {
+            val res = withContext(Dispatchers.IO) { NexoApiClient.getUsuario(context) }
+            if (res.ok) {
+                cloudDevices = NexoApiClient.parseCloudDevices(res.body)
+                puntos = res.body?.optInt("puntos_actuales")
+                statusMsg = "✓ ${cloudDevices.size} equipo(s) cargados · ${puntos ?: 0} pts."
+            } else {
+                statusMsg = res.message
             }
-            Text(
-                if (matched) "✓ ¡Dispositivo verificado! Nombre detectado en vivo."
-                else "Esperando detectar '$code' en la Antena…",
-                color = if (matched) NexoTeal else NexoAmber,
-                fontWeight = FontWeight.SemiBold,
-            )
+            busy = false
         }
     }
-}
 
-@Composable
-private fun PrivacyConsentScreen(onAccept: () -> Unit) {
-    Surface(color = NexoNavy, modifier = Modifier.fillMaxSize()) {
-        Column(
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.Start,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-        ) {
-            Text("nexo", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = NexoTeal)
-            Spacer(Modifier.height(6.dp))
-            Text("Tu Privacidad, Nuestra Prioridad", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = NexoText)
-            Spacer(Modifier.height(14.dp))
-            Surface(color = NexoNavyCard, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Gracias por apoyar el piloto cerrado de Nexo. Antes de comenzar:", fontSize = 13.sp, color = NexoText)
-                    Text("• Solo se envía mac_hash anónimo, señal RSSI, coordenadas GPS y hora.", fontSize = 13.sp, color = NexoMuted)
-                    Text("• Nunca se guardan nombres personales ni nombres Bluetooth de terceros.", fontSize = 13.sp, color = NexoMuted)
-                    Text("• Los datos locales se borran del teléfono tras confirmarse la subida.", fontSize = 13.sp, color = NexoMuted)
-                    Text("• Puedes detener la Antena o desinstalar la app en cualquier momento.", fontSize = 13.sp, color = NexoMuted)
+    LaunchedEffect(Unit) { refreshCloudDevices() }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
+    ) {
+        Surface(color = NexoNavyCard, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Registrar dispositivo", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = NexoText)
+                    puntos?.let { Text("$it pts", color = NexoTeal, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                }
+                OutlinedTextField(value = alias, onValueChange = { alias = it }, label = { Text("Alias (ej. Audífonos Shokz)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = macHash, onValueChange = { macHash = it }, label = { Text("mac_hash (16 caracteres)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        enabled = !busy && alias.trim().length >= 2 && macHash.trim().length >= 8,
+                        colors = ButtonDefaults.buttonColors(containerColor = NexoTeal),
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) {
+                                    NexoApiClient.createDevice(context, alias, macHash, prefillBattery)
+                                }
+                                if (res.ok) {
+                                    statusMsg = "✓ Equipo registrado en la nube. Ahora puedes verificarlo."
+                                    alias = ""
+                                    macHash = ""
+                                    refreshCloudDevices()
+                                } else {
+                                    statusMsg = res.message
+                                    busy = false
+                                }
+                            }
+                        },
+                    ) { Text("Guardar en nube", color = NexoNavy, fontWeight = FontWeight.Bold) }
+                    OutlinedButton(enabled = !busy, onClick = { refreshCloudDevices() }) { Text("Actualizar") }
+                }
+                Text(statusMsg, fontSize = 12.sp, color = if (statusMsg.startsWith("✓")) NexoTeal else NexoMuted)
+            }
+        }
+
+        if (activeChallengeCode != null && activeChallengeDeviceId != null) {
+            val code = activeChallengeCode!!
+            val detectedMatch = scannedDevices.any { it.name.equals(code, ignoreCase = true) }
+            Surface(color = NexoNavySoft, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Desafío-Respuesta (Servidor)", fontWeight = FontWeight.Bold, color = NexoText)
+                    Text("Renombra tu dispositivo Bluetooth temporalmente a:", fontSize = 12.sp, color = NexoMuted)
+                    Text(code, fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = NexoTeal)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { clipboard.setText(AnnotatedString(code)) }) { Text("Copiar") }
+                        Button(
+                            enabled = !busy,
+                            colors = ButtonDefaults.buttonColors(containerColor = NexoTeal),
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    val devId = activeChallengeDeviceId!!
+                                    val nameToSend = if (detectedMatch) code else scannedDevices.find { it.name.contains(code, ignoreCase = true) }?.name ?: code
+                                    val res = withContext(Dispatchers.IO) {
+                                        NexoApiClient.verifyChallenge(context, devId, nameToSend)
+                                    }
+                                    if (res.ok) {
+                                        statusMsg = "✓ ¡Propiedad verificada y actualizada en el Monitor!"
+                                        activeChallengeCode = null
+                                        activeChallengeDeviceId = null
+                                        refreshCloudDevices()
+                                    } else {
+                                        statusMsg = res.message
+                                        busy = false
+                                    }
+                                }
+                            },
+                        ) { Text(if (detectedMatch) "Verificar (detectado ✓)" else "Confirmar verificación", color = NexoNavy) }
+                    }
+                    Text(
+                        if (detectedMatch) "✓ El escáner detectó '$code' cerca." else "Escaneando… pulsa 'Confirmar' cuando ya esté renombrado.",
+                        fontSize = 11.sp,
+                        color = if (detectedMatch) NexoTeal else NexoAmber,
+                    )
                 }
             }
-            Spacer(Modifier.height(20.dp))
-            Button(
-                onClick = onAccept,
-                colors = ButtonDefaults.buttonColors(containerColor = NexoTeal),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Aceptar y continuar", fontWeight = FontWeight.Bold, color = NexoNavy)
+        }
+
+        cloudDevices.forEach { dev ->
+            Surface(color = NexoNavyCard, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(dev.alias, fontWeight = FontWeight.SemiBold, color = NexoText)
+                        Text(
+                            if (dev.isVerified) "Verificado ✓" else "Pendiente",
+                            fontSize = 11.sp,
+                            color = if (dev.isVerified) NexoTeal else NexoAmber,
+                        )
+                    }
+                    Text("hash: ${dev.macHash} · bat: ${dev.batteryLevel?.let { "$it%" } ?: "—"}", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = NexoMuted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (!dev.isVerified) {
+                            TextButton(
+                                enabled = !busy,
+                                onClick = {
+                                    busy = true
+                                    scope.launch {
+                                        val res = withContext(Dispatchers.IO) { NexoApiClient.startChallenge(context, dev.id) }
+                                        if (res.ok) {
+                                            activeChallengeDeviceId = dev.id
+                                            activeChallengeCode = res.body?.optString("challenge_code")
+                                            statusMsg = "Código generado en el servidor."
+                                        } else {
+                                            statusMsg = res.message
+                                        }
+                                        busy = false
+                                    }
+                                },
+                            ) { Text("Verificar") }
+                        }
+                        TextButton(
+                            enabled = !busy,
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    val res = withContext(Dispatchers.IO) { NexoApiClient.searchDevice(context, dev.macHash) }
+                                    statusMsg = if (res.ok) {
+                                        val found = res.body?.optBoolean("encontrado") == true
+                                        if (found) {
+                                            val pts = res.body?.optJSONArray("ruta_historica")?.length() ?: 0
+                                            val rad = res.body?.optJSONObject("area_confianza")?.optDouble("radio_metros") ?: 0.0
+                                            "✓ Hallado: $pts pts FIFO · Área ±${"%.1f".format(rad)} m."
+                                        } else {
+                                            "Sin hallazgos recientes · reembolso 90 pts · Alerta 10 días activa."
+                                        }
+                                    } else {
+                                        res.message
+                                    }
+                                    busy = false
+                                }
+                            },
+                        ) { Text("Extraviado", color = NexoCoral) }
+                        TextButton(
+                            enabled = !busy,
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { NexoApiClient.deleteDevice(context, dev.id) }
+                                    refreshCloudDevices()
+                                }
+                            },
+                        ) { Text("Eliminar", color = NexoMuted) }
+                    }
+                }
             }
         }
     }
@@ -487,9 +771,15 @@ private fun CloudSyncTab(savedRows: Int, onUploadedAndCleared: () -> Unit) {
     var nickname by remember { mutableStateOf(prefs.getString("nickname", "") ?: "") }
     var password by remember { mutableStateOf("") }
     var token by remember { mutableStateOf(prefs.getString("token", "") ?: "") }
-    var autoMinutes by remember { mutableIntStateOf(prefs.getInt("auto_upload_minutes", 15)) }
+    var autoMinutes by remember { mutableIntStateOf(prefs.getInt("auto_upload_minutes", 30)) }
     var statusMsg by remember {
-        mutableStateOf(if (token.isNotBlank()) "Sesión activa · auto-subida cada ${autoMinutes} min." else "Inicia sesión o crea tu cuenta de voluntario.")
+        mutableStateOf(
+            if (token.isNotBlank()) {
+                if (autoMinutes > 0) "Sesión activa · auto-subida cada $autoMinutes min." else "Sesión activa · subida manual."
+            } else {
+                "Inicia sesión o crea tu cuenta de voluntario."
+            }
+        )
     }
     var busy by remember { mutableStateOf(false) }
 
@@ -573,15 +863,16 @@ private fun CloudSyncTab(savedRows: Int, onUploadedAndCleared: () -> Unit) {
         Surface(color = NexoNavyCard, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Auto-subida en segundo plano", fontWeight = FontWeight.SemiBold, color = NexoText)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf(15 to "15 min", 30 to "30 min", 0 to "Manual").forEach { (mins, label) ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf(15 to "15m", 30 to "30m", 60 to "60m", 0 to "Manual").forEach { (mins, label) ->
                         val selected = autoMinutes == mins
                         if (selected) {
                             Button(
                                 onClick = {},
                                 colors = ButtonDefaults.buttonColors(containerColor = NexoTeal),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                                 modifier = Modifier.weight(1f),
-                            ) { Text(label, color = NexoNavy, fontSize = 12.sp) }
+                            ) { Text(label, color = NexoNavy, fontSize = 11.sp) }
                         } else {
                             OutlinedButton(
                                 onClick = {
@@ -589,8 +880,9 @@ private fun CloudSyncTab(savedRows: Int, onUploadedAndCleared: () -> Unit) {
                                     prefs.edit().putInt("auto_upload_minutes", mins).apply()
                                     statusMsg = if (mins > 0) "Auto-subida cada $mins min." else "Subida solo manual."
                                 },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                                 modifier = Modifier.weight(1f),
-                            ) { Text(label, fontSize = 12.sp) }
+                            ) { Text(label, fontSize = 11.sp) }
                         }
                     }
                 }
@@ -640,9 +932,4 @@ private fun StatChip(label: String, value: String, valueColor: Color, modifier: 
             Text(label, fontSize = 11.sp, color = NexoMuted)
         }
     }
-}
-
-private fun generateLocalCode(): String {
-    val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    return "NEXO-" + (1..6).map { chars[Random.nextInt(chars.length)] }.joinToString("")
 }

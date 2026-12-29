@@ -24,6 +24,8 @@
 
     <application
         android:allowBackup="false"
+        android:icon="@drawable/ic_nexo_launcher"
+        android:roundIcon="@drawable/ic_nexo_launcher"
         android:label="Nexo"
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"

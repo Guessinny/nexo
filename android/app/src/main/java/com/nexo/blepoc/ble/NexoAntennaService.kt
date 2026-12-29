@@ -20,6 +20,7 @@ import android.content.Intent
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -50,7 +51,7 @@ data class DetectedBleDevice(
 
 data class AntennaUiState(
     val isScanning: Boolean = false,
-    val statusText: String = "Listo para prueba de campo v0.2",
+    val statusText: String = "Listo · Nexo v0.5",
     val devices: List<DetectedBleDevice> = emptyList(),
     val totalRawPackets: Long = 0L,
     val savedSummaryRows: Int = 0,
@@ -58,21 +59,28 @@ data class AntennaUiState(
     val lon: Double? = null,
     val precisionGps: Float? = null,
     val highAccuracyMode: Boolean = false,
+    val powerProfile: String = "Inactivo",
+    val speedKmh: Float = 0f,
+    val phoneBatteryPct: Int = 100,
 )
 
 /**
- * Foreground Service real para Nexo 0.2.0:
- *  - Evita cierres agresivos de Android / HONOR MagicOS
- *  - Recolecta GPS real (LocationManager, compatible sin GMS)
- *  - Agrupa lecturas BLE por mac_hash en ventanas de 60 s con MEDIANA de RSSI
- *  - Persiste cada resumen en disco (FieldStore) para no perder datos
- *  - Actualiza la UI con throttling (1 vez/seg) para evitar saturación en calles densas
+ * Foreground Service inteligente para Nexo 0.5.0:
+ *  - Duty cycling adaptativo según velocidad GPS y batería del teléfono:
+ *      * Estático (<1.5 km/h por 5+ min): ráfaga 10 s cada 3 min + GPS bajo consumo
+ *      * Caminando (1.5-12 km/h): ráfaga 12 s cada 60 s
+ *      * En ruta (>12 km/h): ráfaga 15 s cada 30 s
+ *      * Batería baja (<15%): ráfaga 10 s cada 8 min
+ *      * Radar Hot/Cold: escaneo continuo LOW_LATENCY solo mientras se mira el radar
+ *  - Persistencia en disco (FieldStore) cada 60 s con mediana de RSSI
+ *  - Auto-subida periódica a HTTPS con Refresh Token automático
  */
 class NexoAntennaService : Service() {
 
     private lateinit var store: FieldStore
     private lateinit var bluetoothManager: BluetoothManager
     private lateinit var locationManager: LocationManager
+    private lateinit var batteryManager: BatteryManager
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val rawDevices = HashMap<String, BluetoothDevice>()
@@ -80,13 +88,20 @@ class NexoAntennaService : Service() {
     private val windowSamples = HashMap<String, WindowBucket>()
 
     private var activeGatt: BluetoothGatt? = null
-    private var scanning = false
+    private var serviceRunning = false
+    private var bleBurstActive = false
     private var highAccuracyMode = false
     private var totalRawPackets = 0L
     private var lastLocation: Location? = null
+    private var lastMoveMs = 0L
+    private var currentSpeedKmh = 0f
+    private var currentPowerProfile = "Inactivo"
+    private var currentGpsIntervalMs = -1L
+
     private var lastUiTickMs = 0L
     private var lastFlushMs = 0L
     private var lastAutoUploadMs = 0L
+    private var lastBurstStartMs = 0L
     private var uploadingNow = false
     private var dirtyUi = false
     private val uploadExecutor = Executors.newSingleThreadExecutor()
@@ -111,8 +126,32 @@ class NexoAntennaService : Service() {
         var battery: Int? = null,
     )
 
+    private data class PowerPlan(
+        val label: String,
+        val burstDurationMs: Long,
+        val cycleIntervalMs: Long,
+        val gpsIntervalMs: Long,
+        val gpsMinDistanceM: Float,
+    )
+
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
+            val prev = lastLocation
+            val now = System.currentTimeMillis()
+            val computedSpeedKmh = if (location.hasSpeed()) {
+                location.speed * 3.6f
+            } else if (prev != null) {
+                val dtSec = ((location.time - prev.time) / 1000.0).coerceAtLeast(1.0)
+                val distM = location.distanceTo(prev).toDouble()
+                ((distM / dtSec) * 3.6).toFloat()
+            } else {
+                0f
+            }
+
+            currentSpeedKmh = computedSpeedKmh.coerceIn(0f, 180f)
+            if (currentSpeedKmh >= 1.5f || (prev != null && location.distanceTo(prev) >= 20f)) {
+                lastMoveMs = now
+            }
             lastLocation = location
             dirtyUi = true
         }
@@ -145,7 +184,6 @@ class NexoAntennaService : Service() {
             live.rollingRssi.addLast(result.rssi)
             if (live.rollingRssi.size > 5) live.rollingRssi.removeFirst()
 
-            // Agregar al bucket de ventana de 60 s (solo mac_hash + RSSI, sin nombres)
             val bucket = windowSamples.getOrPut(macHash) { WindowBucket(macHash, isRandom) }
             if (bucket.rssis.size < 200) bucket.rssis.add(result.rssi)
             bucket.lastTimestampMs = now
@@ -155,42 +193,60 @@ class NexoAntennaService : Service() {
         }
 
         override fun onScanFailed(errorCode: Int) {
-            scanning = false
+            bleBurstActive = false
             _state.value = _state.value.copy(
-                isScanning = false,
                 statusText = "Error de escaneo BLE (código $errorCode)",
             )
-            updateNotification("Error BLE ($errorCode)")
         }
     }
 
     private val ticker = object : Runnable {
         override fun run() {
-            if (!scanning) return
+            if (!serviceRunning) return
             val now = System.currentTimeMillis()
+            val plan = choosePowerPlan(now)
 
-            // Flush de ventana cada 60 segundos hacia disco
+            if (plan.label != currentPowerProfile) {
+                currentPowerProfile = plan.label
+                updateLocationInterval(plan.gpsIntervalMs, plan.gpsMinDistanceM)
+                dirtyUi = true
+            }
+
+            // Duty cycling BLE (salvo modo Radar/Desafío que es continuo)
+            if (highAccuracyMode) {
+                if (!bleBurstActive) startBleBurst(lowLatency = true)
+            } else {
+                val elapsed = now - lastBurstStartMs
+                if (bleBurstActive && elapsed >= plan.burstDurationMs) {
+                    stopBleBurst()
+                    flushWindowToDisk()
+                    lastFlushMs = now
+                } else if (!bleBurstActive && elapsed >= plan.cycleIntervalMs) {
+                    startBleBurst(lowLatency = false)
+                }
+            }
+
+            // Flush periódico de respaldo cada 60 s
             if (now - lastFlushMs >= FLUSH_INTERVAL_MS) {
                 flushWindowToDisk()
                 lastFlushMs = now
             }
 
-            // Auto-subida periódica en segundo plano (si está habilitada y hay sesión)
+            // Auto-subida en segundo plano (por defecto 30 min)
             val prefs = getSharedPreferences(NexoApiClient.PREFS_NAME, Context.MODE_PRIVATE)
-            val autoMinutes = prefs.getInt("auto_upload_minutes", 15)
+            val autoMinutes = prefs.getInt("auto_upload_minutes", 30)
             if (autoMinutes > 0 && !uploadingNow && now - lastAutoUploadMs >= autoMinutes * 60_000L) {
                 lastAutoUploadMs = now
                 triggerBackgroundUpload()
             }
 
-            // Throttling de UI: máximo 1 actualización cada 1,000 ms
             if (dirtyUi && now - lastUiTickMs >= UI_THROTTLE_MS) {
                 publishUiState()
                 lastUiTickMs = now
                 dirtyUi = false
             }
 
-            mainHandler.postDelayed(this, 500L)
+            mainHandler.postDelayed(this, 1000L)
         }
     }
 
@@ -199,6 +255,7 @@ class NexoAntennaService : Service() {
         store = FieldStore(this)
         bluetoothManager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
         locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        batteryManager = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
         createNotificationChannel()
         _state.value = _state.value.copy(savedSummaryRows = store.countSavedRows())
     }
@@ -219,7 +276,11 @@ class NexoAntennaService : Service() {
                 if (enabled != highAccuracyMode) {
                     highAccuracyMode = enabled
                     _state.value = _state.value.copy(highAccuracyMode = enabled)
-                    if (scanning) restartBleScan()
+                    if (serviceRunning) {
+                        stopBleBurst()
+                        startBleBurst(lowLatency = enabled)
+                        dirtyUi = true
+                    }
                 }
             }
             ACTION_READ_BATTERY -> {
@@ -246,27 +307,45 @@ class NexoAntennaService : Service() {
 
     override fun onDestroy() {
         stopCollecting()
+        uploadExecutor.shutdownNow()
         super.onDestroy()
     }
 
-    @SuppressLint("MissingPermission")
-    private fun startCollecting() {
-        if (scanning) return
-        val adapter = bluetoothManager.adapter
-        if (adapter == null || !adapter.isEnabled) {
-            _state.value = _state.value.copy(statusText = "Activa el Bluetooth del teléfono.")
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
-            return
+    private fun getPhoneBatteryPct(): Int {
+        return try {
+            batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
+        } catch (_: Exception) {
+            100
         }
+    }
 
-        // Ubicación real: GPS con respaldo de red (sin depender de Google Play Services)
+    private fun choosePowerPlan(nowMs: Long): PowerPlan {
+        if (highAccuracyMode) {
+            return PowerPlan("Radar (alta precisión)", Long.MAX_VALUE, 0L, 5_000L, 2f)
+        }
+        val bat = getPhoneBatteryPct()
+        if (bat in 1..14) {
+            return PowerPlan("Ahorro (<15%)", 10_000L, 480_000L, 300_000L, 50f)
+        }
+        val idleMs = nowMs - lastMoveMs
+        return when {
+            currentSpeedKmh > 12f -> PowerPlan("En ruta (${currentSpeedKmh.toInt()} km/h)", 15_000L, 30_000L, 10_000L, 10f)
+            currentSpeedKmh >= 1.5f || idleMs < STATIC_THRESHOLD_MS -> PowerPlan("Caminando", 12_000L, 75_000L, 25_000L, 10f)
+            else -> PowerPlan("Estático (ahorro)", 10_000L, 180_000L, 180_000L, 20f)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun updateLocationInterval(intervalMs: Long, minDistanceM: Float) {
+        if (intervalMs == currentGpsIntervalMs) return
+        currentGpsIntervalMs = intervalMs
         try {
+            locationManager.removeUpdates(locationListener)
             if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
                 locationManager.requestLocationUpdates(
                     LocationManager.GPS_PROVIDER,
-                    10_000L,
-                    5f,
+                    intervalMs,
+                    minDistanceM,
                     locationListener,
                     Looper.getMainLooper(),
                 )
@@ -274,60 +353,96 @@ class NexoAntennaService : Service() {
             if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
                 locationManager.requestLocationUpdates(
                     LocationManager.NETWORK_PROVIDER,
-                    15_000L,
-                    15f,
+                    intervalMs.coerceAtLeast(30_000L),
+                    minDistanceM.coerceAtLeast(15f),
                     locationListener,
                     Looper.getMainLooper(),
                 )
             }
+        } catch (_: SecurityException) {
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startCollecting() {
+        if (serviceRunning) return
+        val adapter = bluetoothManager.adapter
+        if (adapter == null || !adapter.isEnabled) {
+            _state.value = _state.value.copy(
+                isScanning = false,
+                statusText = "Bluetooth apagado. Actívalo para iniciar la Antena.",
+            )
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        lastMoveMs = now // Inicia asumiendo movimiento reciente antes de pasar a estático tras 5 min
+        lastFlushMs = now
+        lastAutoUploadMs = now
+        lastUiTickMs = 0L
+
+        try {
             lastLocation = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
                 ?: locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
         } catch (_: SecurityException) {
-            // Si el usuario no otorgó GPS, continúa solo con BLE
         }
 
-        startBleScan()
-        scanning = true
-        lastFlushMs = System.currentTimeMillis()
-        lastAutoUploadMs = System.currentTimeMillis()
-        lastUiTickMs = 0L
+        serviceRunning = true
+        val initialPlan = choosePowerPlan(now)
+        currentPowerProfile = initialPlan.label
+        updateLocationInterval(initialPlan.gpsIntervalMs, initialPlan.gpsMinDistanceM)
+        startBleBurst(lowLatency = highAccuracyMode)
+
         mainHandler.removeCallbacks(ticker)
         mainHandler.post(ticker)
-        publishUiState("Antena activa · guardando en disco cada 60 s")
+        publishUiState("Antena activa · ${initialPlan.label}")
     }
 
     @SuppressLint("MissingPermission")
-    private fun startBleScan() {
-        val scanner = bluetoothManager.adapter?.bluetoothLeScanner ?: return
-        val mode = if (highAccuracyMode) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_BALANCED
+    private fun startBleBurst(lowLatency: Boolean) {
+        val adapter = bluetoothManager.adapter
+        if (adapter == null || !adapter.isEnabled) {
+            bleBurstActive = false
+            return
+        }
+        val scanner = adapter.bluetoothLeScanner ?: return
+        val mode = if (lowLatency) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_BALANCED
         val settings = ScanSettings.Builder().setScanMode(mode).build()
-        scanner.startScan(null, settings, scanCallback)
+        try {
+            scanner.startScan(null, settings, scanCallback)
+            bleBurstActive = true
+            lastBurstStartMs = System.currentTimeMillis()
+        } catch (_: Exception) {
+            bleBurstActive = false
+        }
     }
 
     @SuppressLint("MissingPermission")
-    private fun restartBleScan() {
+    private fun stopBleBurst() {
+        if (!bleBurstActive) return
         try {
             bluetoothManager.adapter?.bluetoothLeScanner?.stopScan(scanCallback)
         } catch (_: Exception) {
         }
-        startBleScan()
+        bleBurstActive = false
     }
 
     @SuppressLint("MissingPermission")
     private fun stopCollecting() {
-        if (scanning) {
-            try {
-                bluetoothManager.adapter?.bluetoothLeScanner?.stopScan(scanCallback)
-            } catch (_: Exception) {
-            }
+        if (serviceRunning) {
+            stopBleBurst()
             try {
                 locationManager.removeUpdates(locationListener)
             } catch (_: Exception) {
             }
-            scanning = false
+            serviceRunning = false
+            currentGpsIntervalMs = -1L
+            currentPowerProfile = "Inactivo"
             mainHandler.removeCallbacks(ticker)
             flushWindowToDisk()
-            publishUiState("Antena detenida · ${store.countSavedRows()} resúmenes guardados")
+            publishUiState("Antena detenida · ${store.countSavedRows()} resúmenes en disco")
         }
         try {
             activeGatt?.close()
@@ -356,7 +471,35 @@ class NexoAntennaService : Service() {
         store.appendBatch(rows)
         val totalSaved = store.countSavedRows()
         _state.value = _state.value.copy(savedSummaryRows = totalSaved)
-        updateNotification("Antena activa · ${liveDevices.size} disp. · $totalSaved resúmenes")
+        updateNotification("$currentPowerProfile · ${liveDevices.size} disp. · $totalSaved res.")
+    }
+
+    private fun triggerBackgroundUpload() {
+        val prefs = getSharedPreferences(NexoApiClient.PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getString("token", "").isNullOrBlank()) return
+        val pending = store.readPendingForUpload()
+        if (pending.isEmpty()) return
+
+        uploadingNow = true
+        uploadExecutor.execute {
+            try {
+                val res = NexoApiClient.uploadAllWithAutoRefresh(this, pending)
+                if (res.ok) {
+                    store.clear()
+                    val okCount = res.body?.optInt("aceptados") ?: 0
+                    val pts = res.body?.optInt("puntos_ganados") ?: 0
+                    mainHandler.post {
+                        _state.value = _state.value.copy(
+                            savedSummaryRows = 0,
+                            statusText = "Auto-subida OK: $okCount lecturas (+$pts pts)",
+                        )
+                        updateNotification("$currentPowerProfile · subida OK (+$pts pts)")
+                    }
+                }
+            } finally {
+                uploadingNow = false
+            }
+        }
     }
 
     private fun publishUiState(overrideStatus: String? = null) {
@@ -376,11 +519,11 @@ class NexoAntennaService : Service() {
                 )
             }
             .sortedByDescending { it.medianRssi }
-            .take(80) // Limitar lista renderizada para fluidez en calles muy densas
+            .take(80)
 
         _state.value = AntennaUiState(
-            isScanning = scanning,
-            statusText = overrideStatus ?: "Antena activa · ${liveDevices.size} disp. (${totalRawPackets} pkt)",
+            isScanning = serviceRunning,
+            statusText = overrideStatus ?: "$currentPowerProfile · ${liveDevices.size} disp. (${totalRawPackets} pkt)",
             devices = uiDevices,
             totalRawPackets = totalRawPackets,
             savedSummaryRows = store.countSavedRows(),
@@ -388,6 +531,9 @@ class NexoAntennaService : Service() {
             lon = loc?.longitude,
             precisionGps = loc?.accuracy,
             highAccuracyMode = highAccuracyMode,
+            powerProfile = currentPowerProfile,
+            speedKmh = currentSpeedKmh,
+            phoneBatteryPct = getPhoneBatteryPct(),
         )
     }
 
@@ -464,34 +610,6 @@ class NexoAntennaService : Service() {
             .build()
     }
 
-    private fun triggerBackgroundUpload() {
-        val prefs = getSharedPreferences(NexoApiClient.PREFS_NAME, Context.MODE_PRIVATE)
-        if (prefs.getString("token", "").isNullOrBlank()) return
-        val pending = store.readPendingForUpload()
-        if (pending.isEmpty()) return
-
-        uploadingNow = true
-        uploadExecutor.execute {
-            try {
-                val res = NexoApiClient.uploadAllWithAutoRefresh(this, pending)
-                if (res.ok) {
-                    store.clear()
-                    val okCount = res.body?.optInt("aceptados") ?: 0
-                    val pts = res.body?.optInt("puntos_ganados") ?: 0
-                    mainHandler.post {
-                        _state.value = _state.value.copy(
-                            savedSummaryRows = 0,
-                            statusText = "Auto-subida OK: $okCount lecturas (+$pts pts)",
-                        )
-                        updateNotification("Antena activa · subida OK (+$pts pts)")
-                    }
-                }
-            } finally {
-                uploadingNow = false
-            }
-        }
-    }
-
     private fun updateNotification(text: String) {
         val nm = getSystemService(NotificationManager::class.java)
         nm.notify(NOTIFICATION_ID, buildNotification(text))
@@ -510,6 +628,7 @@ class NexoAntennaService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val UI_THROTTLE_MS = 1000L
         private const val FLUSH_INTERVAL_MS = 60_000L
+        private const val STATIC_THRESHOLD_MS = 5 * 60_000L
 
         private val BATTERY_SERVICE_UUID = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")
         private val BATTERY_LEVEL_CHAR_UUID = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")

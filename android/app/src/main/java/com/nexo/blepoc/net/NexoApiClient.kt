@@ -16,12 +16,19 @@ data class ApiResult(
     val message: String,
 )
 
+data class CloudDevice(
+    val id: String,
+    val alias: String,
+    val macHash: String,
+    val isVerified: Boolean,
+    val batteryLevel: Int?,
+)
+
 /**
- * Cliente HTTP HTTPS (sin dependencias externas) para Nexo Android 0.4.0.
- * Incluye:
- *  - URL de producción fija (Render HTTPS)
- *  - Timeout amplio (60 s) para despertar servidores Free Tier
- *  - Renovación automática de sesión vía Refresh Token si el JWT expira (HTTP 401)
+ * Cliente HTTP HTTPS (sin dependencias externas) para Nexo Android 0.5.0.
+ * - URL de producción fija (Render HTTPS)
+ * - Timeout amplio (60 s) para despertar servidores Free Tier
+ * - Renovación automática de sesión vía Refresh Token en todas las llamadas autenticadas
  */
 object NexoApiClient {
 
@@ -40,7 +47,7 @@ object NexoApiClient {
             val conn = (URL("$cleanBase$path").openConnection() as HttpURLConnection).apply {
                 requestMethod = method
                 connectTimeout = 15_000
-                readTimeout = 60_000 // Tolera arranque en frío de Render Free (~30-50 s)
+                readTimeout = 60_000
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 if (!bearerToken.isNullOrBlank()) {
                     setRequestProperty("Authorization", "Bearer $bearerToken")
@@ -62,6 +69,40 @@ object NexoApiClient {
         } catch (e: Exception) {
             ApiResult(ok = false, code = 0, body = null, message = e.message ?: "Error de red")
         }
+    }
+
+    private fun authedRequest(
+        context: Context,
+        method: String,
+        path: String,
+        payload: JSONObject? = null,
+    ): ApiResult {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val baseUrl = prefs.getString("base_url", DEFAULT_BASE_URL) ?: DEFAULT_BASE_URL
+        var accessToken = prefs.getString("token", "") ?: ""
+        val refreshToken = prefs.getString("refresh_token", "") ?: ""
+
+        if (accessToken.isBlank()) {
+            return ApiResult(false, 401, null, "Inicia sesión en la pestaña Nube.")
+        }
+
+        var res = request(baseUrl, method, path, payload, bearerToken = accessToken)
+        if (!res.ok && res.code == 401 && refreshToken.isNotBlank()) {
+            val ref = refresh(baseUrl, refreshToken)
+            if (ref.ok) {
+                val newAccess = ref.body?.optString("access_token") ?: ""
+                val newRefresh = ref.body?.optString("refresh_token") ?: refreshToken
+                if (newAccess.isNotBlank()) {
+                    accessToken = newAccess
+                    prefs.edit()
+                        .putString("token", newAccess)
+                        .putString("refresh_token", newRefresh)
+                        .apply()
+                    res = request(baseUrl, method, path, payload, bearerToken = accessToken)
+                }
+            }
+        }
+        return res
     }
 
     fun register(baseUrl: String, email: String, nickname: String, password: String): ApiResult {
@@ -87,6 +128,33 @@ object NexoApiClient {
     fun setAntennaActive(baseUrl: String, token: String, active: Boolean): ApiResult {
         val body = JSONObject().put("active", active)
         return request(baseUrl, "PATCH", "/api/v1/usuario/antena", body, bearerToken = token)
+    }
+
+    fun getUsuario(context: Context): ApiResult =
+        authedRequest(context, "GET", "/api/v1/usuario")
+
+    fun createDevice(context: Context, alias: String, macHash: String, batteryLevel: Int?): ApiResult {
+        val body = JSONObject()
+            .put("alias", alias.trim())
+            .put("mac_hash", macHash.trim().lowercase())
+        if (batteryLevel != null) body.put("battery_level", batteryLevel)
+        return authedRequest(context, "POST", "/api/v1/dispositivos", body)
+    }
+
+    fun deleteDevice(context: Context, deviceId: String): ApiResult =
+        authedRequest(context, "DELETE", "/api/v1/dispositivos/$deviceId")
+
+    fun startChallenge(context: Context, deviceId: String): ApiResult =
+        authedRequest(context, "POST", "/api/v1/dispositivos/$deviceId/challenge", JSONObject())
+
+    fun verifyChallenge(context: Context, deviceId: String, observedDeviceName: String): ApiResult {
+        val body = JSONObject().put("observed_device_name", observedDeviceName.trim())
+        return authedRequest(context, "POST", "/api/v1/dispositivos/$deviceId/verify", body)
+    }
+
+    fun searchDevice(context: Context, macHash: String): ApiResult {
+        val body = JSONObject().put("mac_hash", macHash.trim().lowercase())
+        return authedRequest(context, "POST", "/api/v1/busqueda", body)
     }
 
     fun uploadBatch(baseUrl: String, token: String, rows: List<AggregatedSighting>): ApiResult {
@@ -116,42 +184,34 @@ object NexoApiClient {
         return request(baseUrl, "POST", "/api/v1/ingesta", body, bearerToken = token)
     }
 
-    /**
-     * Sube todos los resúmenes pendientes por lotes.
-     * Si el JWT expiró (HTTP 401), intenta renovarlo automáticamente con refresh_token
-     * y reintenta la subida sin pedir contraseña al usuario.
-     */
     fun uploadAllWithAutoRefresh(context: Context, rows: List<AggregatedSighting>): ApiResult {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val baseUrl = prefs.getString("base_url", DEFAULT_BASE_URL) ?: DEFAULT_BASE_URL
-        var accessToken = prefs.getString("token", "") ?: ""
-        val refreshToken = prefs.getString("refresh_token", "") ?: ""
-
-        if (accessToken.isBlank()) {
-            return ApiResult(false, 401, null, "Inicia sesión en la pestaña Nube.")
-        }
-
         var totalAceptados = 0
         var totalDescartados = 0
         var totalPuntos = 0
 
         for (chunk in rows.chunked(400)) {
-            var res = uploadBatch(baseUrl, accessToken, chunk)
-            if (!res.ok && res.code == 401 && refreshToken.isNotBlank()) {
-                val ref = refresh(baseUrl, refreshToken)
-                if (ref.ok) {
-                    val newAccess = ref.body?.optString("access_token") ?: ""
-                    val newRefresh = ref.body?.optString("refresh_token") ?: refreshToken
-                    if (newAccess.isNotBlank()) {
-                        accessToken = newAccess
-                        prefs.edit()
-                            .putString("token", newAccess)
-                            .putString("refresh_token", newRefresh)
-                            .apply()
-                        res = uploadBatch(baseUrl, accessToken, chunk)
-                    }
-                }
+            val arr = JSONArray()
+            for (r in chunk) {
+                val lat = r.lat ?: continue
+                val lon = r.lon ?: continue
+                val prec = r.precisionGps ?: continue
+                if (prec <= 0f) continue
+                arr.put(
+                    JSONObject()
+                        .put("mac_hash", r.macHash)
+                        .put("rssi", r.medianRssi)
+                        .put("lat", lat)
+                        .put("lon", lon)
+                        .put("timestamp", r.timestampMs / 1000L)
+                        .put("precision_gps", prec.toDouble())
+                )
             }
+            if (arr.length() == 0) continue
+            val body = JSONObject()
+                .put("api_version", "1.0")
+                .put("session_minutes", 5)
+                .put("dispositivos", arr)
+            val res = authedRequest(context, "POST", "/api/v1/ingesta", body)
             if (!res.ok) return res
             totalAceptados += res.body?.optInt("aceptados") ?: 0
             totalDescartados += res.body?.optInt("descartados") ?: 0
@@ -163,5 +223,23 @@ object NexoApiClient {
             .put("descartados", totalDescartados)
             .put("puntos_ganados", totalPuntos)
         return ApiResult(true, 200, summary, "OK")
+    }
+
+    fun parseCloudDevices(userBody: JSONObject?): List<CloudDevice> {
+        val arr = userBody?.optJSONArray("dispositivos_propios") ?: return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                add(
+                    CloudDevice(
+                        id = o.optString("id"),
+                        alias = o.optString("alias"),
+                        macHash = o.optString("mac_hash"),
+                        isVerified = o.optBoolean("is_verified", false),
+                        batteryLevel = if (o.isNull("battery_level")) null else o.optInt("battery_level"),
+                    )
+                )
+            }
+        }
     }
 }
