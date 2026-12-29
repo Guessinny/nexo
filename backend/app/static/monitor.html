@@ -199,6 +199,8 @@
     </div>
     <div class="controls">
       <div class="pill"><span id="statusDot" class="dot"></span><span id="statusText">Conectando…</span></div>
+      <input id="monitorKeyInput" type="password" placeholder="Clave Monitor" title="MONITOR_API_KEY (se guarda solo en tu navegador)" style="background:var(--navy-soft);color:var(--text);border:1px solid var(--border);padding:6px 10px;border-radius:8px;font-size:0.8rem;width:130px;" />
+      <button onclick="saveMonitorKey()">Guardar clave</button>
       <select id="refreshRate" title="Frecuencia de actualización">
         <option value="5000" selected>Auto: 5 s</option>
         <option value="15000">Auto: 15 s</option>
@@ -334,6 +336,21 @@
     let lastMetrics = null;
     let fittedOnce = false;
     let timer = null;
+
+    function getMonitorHeaders() {
+      const k = (localStorage.getItem("nexo_monitor_key") || "").trim();
+      return k ? { "X-Monitor-Key": k } : {};
+    }
+
+    function saveMonitorKey() {
+      const val = document.getElementById("monitorKeyInput").value.trim();
+      if (val) {
+        localStorage.setItem("nexo_monitor_key", val);
+      } else {
+        localStorage.removeItem("nexo_monitor_key");
+      }
+      refreshAll();
+    }
 
     function initMap() {
       if (typeof L === "undefined") {
@@ -546,7 +563,7 @@
     async function loadRoute(macQuery) {
       const text = document.getElementById("statusText");
       try {
-        const res = await fetch(`/api/v1/monitor/ruta/${encodeURIComponent(macQuery)}`);
+        const res = await fetch(`/api/v1/monitor/ruta/${encodeURIComponent(macQuery)}`, { headers: getMonitorHeaders() });
         const data = await res.json();
         if (!res.ok) {
           text.textContent = data.mensaje || "No se encontró ruta";
@@ -596,9 +613,14 @@
       const text = document.getElementById("statusText");
       try {
         const [mRes, cRes] = await Promise.all([
-          fetch("/api/v1/monitor/metrics"),
-          fetch("/api/v1/monitor/cobertura"),
+          fetch("/api/v1/monitor/metrics", { headers: getMonitorHeaders() }),
+          fetch("/api/v1/monitor/cobertura", { headers: getMonitorHeaders() }),
         ]);
+        if (mRes.status === 401 || cRes.status === 401) {
+          dot.classList.add("err");
+          text.textContent = "Clave requerida (401)";
+          return;
+        }
         if (!mRes.ok || !cRes.ok) throw new Error("Error HTTP al consultar Monitor");
         const metrics = await mRes.json();
         lastCoverage = await cRes.json();
@@ -619,7 +641,7 @@
       btn.disabled = true;
       btn.textContent = "Procesando…";
       try {
-        const res = await fetch("/api/v1/monitor/procesar", { method: "POST" });
+        const res = await fetch("/api/v1/monitor/procesar", { method: "POST", headers: getMonitorHeaders() });
         if (!res.ok) throw new Error("Error HTTP");
         const d = await res.json();
         text.textContent = `Worker OK · +${d.insertados} depuradas (${d.omitidos_duplicado} dup, ${d.eliminados_fifo} FIFO)`;
@@ -639,6 +661,7 @@
     }
 
     document.getElementById("refreshRate").addEventListener("change", scheduleAutoRefresh);
+    document.getElementById("monitorKeyInput").value = localStorage.getItem("nexo_monitor_key") || "";
     initMap();
     initCharts();
     refreshAll();
