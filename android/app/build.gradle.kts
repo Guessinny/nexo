@@ -11,8 +11,8 @@ android {
         applicationId = "com.nexo.blepoc"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.3.0-sync"
+        versionCode = 4
+        versionName = "0.4.0-pilot"
     }
 
     buildTypes {

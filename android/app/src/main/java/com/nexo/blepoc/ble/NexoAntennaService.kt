@@ -26,12 +26,14 @@ import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import com.nexo.blepoc.MainActivity
+import com.nexo.blepoc.net.NexoApiClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.security.MessageDigest
 import java.util.ArrayDeque
 import java.util.UUID
+import java.util.concurrent.Executors
 import kotlin.math.pow
 
 data class DetectedBleDevice(
@@ -84,7 +86,10 @@ class NexoAntennaService : Service() {
     private var lastLocation: Location? = null
     private var lastUiTickMs = 0L
     private var lastFlushMs = 0L
+    private var lastAutoUploadMs = 0L
+    private var uploadingNow = false
     private var dirtyUi = false
+    private val uploadExecutor = Executors.newSingleThreadExecutor()
 
     private class LiveEntry(
         val address: String,
@@ -168,6 +173,14 @@ class NexoAntennaService : Service() {
             if (now - lastFlushMs >= FLUSH_INTERVAL_MS) {
                 flushWindowToDisk()
                 lastFlushMs = now
+            }
+
+            // Auto-subida periódica en segundo plano (si está habilitada y hay sesión)
+            val prefs = getSharedPreferences(NexoApiClient.PREFS_NAME, Context.MODE_PRIVATE)
+            val autoMinutes = prefs.getInt("auto_upload_minutes", 15)
+            if (autoMinutes > 0 && !uploadingNow && now - lastAutoUploadMs >= autoMinutes * 60_000L) {
+                lastAutoUploadMs = now
+                triggerBackgroundUpload()
             }
 
             // Throttling de UI: máximo 1 actualización cada 1,000 ms
@@ -276,6 +289,7 @@ class NexoAntennaService : Service() {
         startBleScan()
         scanning = true
         lastFlushMs = System.currentTimeMillis()
+        lastAutoUploadMs = System.currentTimeMillis()
         lastUiTickMs = 0L
         mainHandler.removeCallbacks(ticker)
         mainHandler.post(ticker)
@@ -448,6 +462,34 @@ class NexoAntennaService : Service() {
             .setOngoing(true)
             .setContentIntent(openIntent)
             .build()
+    }
+
+    private fun triggerBackgroundUpload() {
+        val prefs = getSharedPreferences(NexoApiClient.PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getString("token", "").isNullOrBlank()) return
+        val pending = store.readPendingForUpload()
+        if (pending.isEmpty()) return
+
+        uploadingNow = true
+        uploadExecutor.execute {
+            try {
+                val res = NexoApiClient.uploadAllWithAutoRefresh(this, pending)
+                if (res.ok) {
+                    store.clear()
+                    val okCount = res.body?.optInt("aceptados") ?: 0
+                    val pts = res.body?.optInt("puntos_ganados") ?: 0
+                    mainHandler.post {
+                        _state.value = _state.value.copy(
+                            savedSummaryRows = 0,
+                            statusText = "Auto-subida OK: $okCount lecturas (+$pts pts)",
+                        )
+                        updateNotification("Antena activa · subida OK (+$pts pts)")
+                    }
+                }
+            } finally {
+                uploadingNow = false
+            }
+        }
     }
 
     private fun updateNotification(text: String) {

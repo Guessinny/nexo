@@ -1,5 +1,6 @@
 package com.nexo.blepoc.net
 
+import android.content.Context
 import com.nexo.blepoc.ble.AggregatedSighting
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,10 +17,16 @@ data class ApiResult(
 )
 
 /**
- * Cliente HTTP ligero (sin dependencias externas) para conectar Nexo Android 0.3
- * directamente con el backend FastAPI (local en Docker o nube Free Tier).
+ * Cliente HTTP HTTPS (sin dependencias externas) para Nexo Android 0.4.0.
+ * Incluye:
+ *  - URL de producción fija (Render HTTPS)
+ *  - Timeout amplio (60 s) para despertar servidores Free Tier
+ *  - Renovación automática de sesión vía Refresh Token si el JWT expira (HTTP 401)
  */
 object NexoApiClient {
+
+    const val DEFAULT_BASE_URL = "https://nexo-e0m0.onrender.com"
+    const val PREFS_NAME = "nexo_cloud_prefs"
 
     private fun request(
         baseUrl: String,
@@ -32,8 +39,8 @@ object NexoApiClient {
             val cleanBase = baseUrl.trim().trimEnd('/')
             val conn = (URL("$cleanBase$path").openConnection() as HttpURLConnection).apply {
                 requestMethod = method
-                connectTimeout = 10_000
-                readTimeout = 20_000
+                connectTimeout = 15_000
+                readTimeout = 60_000 // Tolera arranque en frío de Render Free (~30-50 s)
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 if (!bearerToken.isNullOrBlank()) {
                     setRequestProperty("Authorization", "Bearer $bearerToken")
@@ -72,6 +79,11 @@ object NexoApiClient {
         return request(baseUrl, "POST", "/api/v1/auth/login", body)
     }
 
+    fun refresh(baseUrl: String, refreshToken: String): ApiResult {
+        val body = JSONObject().put("refresh_token", refreshToken)
+        return request(baseUrl, "POST", "/api/v1/auth/refresh", body)
+    }
+
     fun setAntennaActive(baseUrl: String, token: String, active: Boolean): ApiResult {
         val body = JSONObject().put("active", active)
         return request(baseUrl, "PATCH", "/api/v1/usuario/antena", body, bearerToken = token)
@@ -102,5 +114,54 @@ object NexoApiClient {
             .put("session_minutes", 5)
             .put("dispositivos", arr)
         return request(baseUrl, "POST", "/api/v1/ingesta", body, bearerToken = token)
+    }
+
+    /**
+     * Sube todos los resúmenes pendientes por lotes.
+     * Si el JWT expiró (HTTP 401), intenta renovarlo automáticamente con refresh_token
+     * y reintenta la subida sin pedir contraseña al usuario.
+     */
+    fun uploadAllWithAutoRefresh(context: Context, rows: List<AggregatedSighting>): ApiResult {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val baseUrl = prefs.getString("base_url", DEFAULT_BASE_URL) ?: DEFAULT_BASE_URL
+        var accessToken = prefs.getString("token", "") ?: ""
+        val refreshToken = prefs.getString("refresh_token", "") ?: ""
+
+        if (accessToken.isBlank()) {
+            return ApiResult(false, 401, null, "Inicia sesión en la pestaña Nube.")
+        }
+
+        var totalAceptados = 0
+        var totalDescartados = 0
+        var totalPuntos = 0
+
+        for (chunk in rows.chunked(400)) {
+            var res = uploadBatch(baseUrl, accessToken, chunk)
+            if (!res.ok && res.code == 401 && refreshToken.isNotBlank()) {
+                val ref = refresh(baseUrl, refreshToken)
+                if (ref.ok) {
+                    val newAccess = ref.body?.optString("access_token") ?: ""
+                    val newRefresh = ref.body?.optString("refresh_token") ?: refreshToken
+                    if (newAccess.isNotBlank()) {
+                        accessToken = newAccess
+                        prefs.edit()
+                            .putString("token", newAccess)
+                            .putString("refresh_token", newRefresh)
+                            .apply()
+                        res = uploadBatch(baseUrl, accessToken, chunk)
+                    }
+                }
+            }
+            if (!res.ok) return res
+            totalAceptados += res.body?.optInt("aceptados") ?: 0
+            totalDescartados += res.body?.optInt("descartados") ?: 0
+            totalPuntos += res.body?.optInt("puntos_ganados") ?: 0
+        }
+
+        val summary = JSONObject()
+            .put("aceptados", totalAceptados)
+            .put("descartados", totalDescartados)
+            .put("puntos_ganados", totalPuntos)
+        return ApiResult(true, 200, summary, "OK")
     }
 }

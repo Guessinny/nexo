@@ -59,6 +59,18 @@ class MainActivity : ComponentActivity() {
                 var showClearDialog by remember { mutableStateOf(false) }
 
                 val context = LocalContext.current
+                val prefs = remember { context.getSharedPreferences(NexoApiClient.PREFS_NAME, Context.MODE_PRIVATE) }
+                var privacyAccepted by remember { mutableStateOf(prefs.getBoolean("privacy_accepted", false)) }
+
+                if (!privacyAccepted) {
+                    PrivacyConsentScreen(
+                        onAccept = {
+                            prefs.edit().putBoolean("privacy_accepted", true).apply()
+                            privacyAccepted = true
+                        },
+                    )
+                    return@NexoTheme
+                }
 
                 // Activar LOW_LATENCY solo en pestaña Radar Hot/Cold para ahorrar batería
                 LaunchedEffect(selectedTab) {
@@ -183,7 +195,7 @@ class MainActivity : ComponentActivity() {
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("nexo · Antena v0.3", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = NexoText)
+                            Text("nexo · Antena v0.4", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = NexoText)
                             val gpsBadge = state.precisionGps?.let { "GPS ±${"%.0f".format(it)}m" } ?: "GPS esperando"
                             Text(
                                 gpsBadge,
@@ -430,28 +442,65 @@ private fun ChallengeTab(devices: List<DetectedBleDevice>) {
 }
 
 @Composable
+private fun PrivacyConsentScreen(onAccept: () -> Unit) {
+    Surface(color = NexoNavy, modifier = Modifier.fillMaxSize()) {
+        Column(
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.Start,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+        ) {
+            Text("nexo", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = NexoTeal)
+            Spacer(Modifier.height(6.dp))
+            Text("Tu Privacidad, Nuestra Prioridad", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = NexoText)
+            Spacer(Modifier.height(14.dp))
+            Surface(color = NexoNavyCard, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Gracias por apoyar el piloto cerrado de Nexo. Antes de comenzar:", fontSize = 13.sp, color = NexoText)
+                    Text("• Solo se envía mac_hash anónimo, señal RSSI, coordenadas GPS y hora.", fontSize = 13.sp, color = NexoMuted)
+                    Text("• Nunca se guardan nombres personales ni nombres Bluetooth de terceros.", fontSize = 13.sp, color = NexoMuted)
+                    Text("• Los datos locales se borran del teléfono tras confirmarse la subida.", fontSize = 13.sp, color = NexoMuted)
+                    Text("• Puedes detener la Antena o desinstalar la app en cualquier momento.", fontSize = 13.sp, color = NexoMuted)
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            Button(
+                onClick = onAccept,
+                colors = ButtonDefaults.buttonColors(containerColor = NexoTeal),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Aceptar y continuar", fontWeight = FontWeight.Bold, color = NexoNavy)
+            }
+        }
+    }
+}
+
+@Composable
 private fun CloudSyncTab(savedRows: Int, onUploadedAndCleared: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val prefs = remember { context.getSharedPreferences("nexo_cloud_prefs", Context.MODE_PRIVATE) }
+    val prefs = remember { context.getSharedPreferences(NexoApiClient.PREFS_NAME, Context.MODE_PRIVATE) }
 
-    var baseUrl by remember { mutableStateOf(prefs.getString("base_url", "http://192.168.1.100:8000") ?: "") }
-    var email by remember { mutableStateOf(prefs.getString("email", "honor_real@nexoapp.com") ?: "") }
-    var nickname by remember { mutableStateOf(prefs.getString("nickname", "honor_eli_nx9") ?: "") }
+    var baseUrl by remember { mutableStateOf(prefs.getString("base_url", NexoApiClient.DEFAULT_BASE_URL) ?: NexoApiClient.DEFAULT_BASE_URL) }
+    var email by remember { mutableStateOf(prefs.getString("email", "") ?: "") }
+    var nickname by remember { mutableStateOf(prefs.getString("nickname", "") ?: "") }
     var password by remember { mutableStateOf("") }
     var token by remember { mutableStateOf(prefs.getString("token", "") ?: "") }
+    var autoMinutes by remember { mutableIntStateOf(prefs.getInt("auto_upload_minutes", 15)) }
     var statusMsg by remember {
-        mutableStateOf(if (token.isNotBlank()) "Sesión activa lista para sincronizar." else "Configura tu servidor Nexo e inicia sesión.")
+        mutableStateOf(if (token.isNotBlank()) "Sesión activa · auto-subida cada ${autoMinutes} min." else "Inicia sesión o crea tu cuenta de voluntario.")
     }
     var busy by remember { mutableStateOf(false) }
 
-    fun savePrefs(newToken: String) {
+    fun savePrefs(newToken: String, newRefresh: String) {
         token = newToken
         prefs.edit()
             .putString("base_url", baseUrl.trim())
             .putString("email", email.trim())
             .putString("nickname", nickname.trim())
             .putString("token", newToken)
+            .putString("refresh_token", newRefresh)
             .apply()
     }
 
@@ -463,9 +512,8 @@ private fun CloudSyncTab(savedRows: Int, onUploadedAndCleared: () -> Unit) {
     ) {
         Surface(color = NexoNavyCard, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Sincronización directa (API v1)", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = NexoText)
-                Text("Envía tus resúmenes guardados directo a POST /api/v1/ingesta y limpia el disco tras HTTP 200 OK.", fontSize = 12.sp, color = NexoMuted)
-                OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it }, label = { Text("URL servidor Nexo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Cuenta Nexo (HTTPS)", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = NexoText)
+                Text("Conectado a la red segura de Nexo con renovación automática de sesión.", fontSize = 12.sp, color = NexoMuted)
                 OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Correo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = nickname, onValueChange = { nickname = it }, label = { Text("Nickname (registro)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
@@ -476,6 +524,7 @@ private fun CloudSyncTab(savedRows: Int, onUploadedAndCleared: () -> Unit) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it }, label = { Text("Servidor (avanzado)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
                         enabled = !busy,
@@ -486,8 +535,9 @@ private fun CloudSyncTab(savedRows: Int, onUploadedAndCleared: () -> Unit) {
                                 val res = withContext(Dispatchers.IO) { NexoApiClient.login(baseUrl, email, password) }
                                 if (res.ok) {
                                     val tk = res.body?.optString("access_token") ?: ""
+                                    val rk = res.body?.optString("refresh_token") ?: ""
                                     withContext(Dispatchers.IO) { NexoApiClient.setAntennaActive(baseUrl, tk, true) }
-                                    savePrefs(tk)
+                                    savePrefs(tk, rk)
                                     statusMsg = "✓ Sesión iniciada y antena activada."
                                 } else {
                                     statusMsg = "Error login: ${res.message}"
@@ -505,8 +555,9 @@ private fun CloudSyncTab(savedRows: Int, onUploadedAndCleared: () -> Unit) {
                                 val res = withContext(Dispatchers.IO) { NexoApiClient.register(baseUrl, email, nickname, password) }
                                 if (res.ok) {
                                     val tk = res.body?.optString("access_token") ?: ""
+                                    val rk = res.body?.optString("refresh_token") ?: ""
                                     withContext(Dispatchers.IO) { NexoApiClient.setAntennaActive(baseUrl, tk, true) }
-                                    savePrefs(tk)
+                                    savePrefs(tk, rk)
                                     statusMsg = "✓ Cuenta creada (+500 pts bono antena)."
                                 } else {
                                     statusMsg = "Error registro: ${res.message}"
@@ -521,6 +572,28 @@ private fun CloudSyncTab(savedRows: Int, onUploadedAndCleared: () -> Unit) {
 
         Surface(color = NexoNavyCard, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Auto-subida en segundo plano", fontWeight = FontWeight.SemiBold, color = NexoText)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf(15 to "15 min", 30 to "30 min", 0 to "Manual").forEach { (mins, label) ->
+                        val selected = autoMinutes == mins
+                        if (selected) {
+                            Button(
+                                onClick = {},
+                                colors = ButtonDefaults.buttonColors(containerColor = NexoTeal),
+                                modifier = Modifier.weight(1f),
+                            ) { Text(label, color = NexoNavy, fontSize = 12.sp) }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    autoMinutes = mins
+                                    prefs.edit().putInt("auto_upload_minutes", mins).apply()
+                                    statusMsg = if (mins > 0) "Auto-subida cada $mins min." else "Subida solo manual."
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) { Text(label, fontSize = 12.sp) }
+                        }
+                    }
+                }
                 Text("Pendientes en disco: $savedRows resúmenes", fontWeight = FontWeight.SemiBold, color = NexoText)
                 Button(
                     enabled = !busy && token.isNotBlank() && savedRows > 0,
@@ -533,22 +606,17 @@ private fun CloudSyncTab(savedRows: Int, onUploadedAndCleared: () -> Unit) {
                             val resultText = withContext(Dispatchers.IO) {
                                 val rows = FieldStore(context).readPendingForUpload()
                                 if (rows.isEmpty()) return@withContext "No hay lecturas locales para subir."
-                                var totalAceptados = 0
-                                var totalDescartados = 0
-                                var totalPuntos = 0
-                                for (chunk in rows.chunked(400)) {
-                                    val res = NexoApiClient.uploadBatch(baseUrl, token, chunk)
-                                    if (!res.ok) return@withContext "Error en subida (${res.code}): ${res.message}"
-                                    totalAceptados += res.body?.optInt("aceptados") ?: 0
-                                    totalDescartados += res.body?.optInt("descartados") ?: 0
-                                    totalPuntos += res.body?.optInt("puntos_ganados") ?: 0
-                                }
-                                "OK:$totalAceptados:$totalDescartados:$totalPuntos"
+                                val res = NexoApiClient.uploadAllWithAutoRefresh(context, rows)
+                                if (!res.ok) return@withContext "Error en subida (${res.code}): ${res.message}"
+                                val okC = res.body?.optInt("aceptados") ?: 0
+                                val dC = res.body?.optInt("descartados") ?: 0
+                                val pC = res.body?.optInt("puntos_ganados") ?: 0
+                                "OK:$okC:$dC:$pC"
                             }
                             if (resultText.startsWith("OK:")) {
                                 val p = resultText.split(":")
                                 onUploadedAndCleared()
-                                statusMsg = "✓ Subidos ${p[1]} (${p[2]} desc. GPS) · +${p[3]} pts. Buffer local limpiado."
+                                statusMsg = "✓ Subidos ${p[1]} (${p[2]} desc. GPS) · +${p[3]} pts. Buffer limpiado."
                             } else {
                                 statusMsg = resultText
                             }
@@ -556,7 +624,7 @@ private fun CloudSyncTab(savedRows: Int, onUploadedAndCleared: () -> Unit) {
                         }
                     },
                 ) {
-                    Text("Subir ahora y limpiar buffer", fontWeight = FontWeight.Bold)
+                    Text("Subir ahora y limpiar buffer", fontWeight = FontWeight.Bold, color = NexoNavy)
                 }
                 Text(statusMsg, fontSize = 12.sp, color = if (statusMsg.startsWith("✓")) NexoTeal else NexoMuted)
             }
