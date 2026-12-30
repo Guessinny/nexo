@@ -332,6 +332,19 @@
         </table>
       </div>
     </section>
+
+    <section class="card">
+      <div class="section-head">
+        <h2>Soporte de Piloto · Restablecer Contraseña</h2>
+        <span class="badge">Exige Clave Monitor</span>
+      </div>
+      <div class="controls" style="flex-wrap:wrap;">
+        <input id="resetEmail" type="email" placeholder="Correo del usuario" style="background:var(--navy-soft);color:var(--text);border:1px solid var(--border);padding:8px 12px;border-radius:8px;font-size:0.84rem;min-width:240px;flex:1;" />
+        <input id="resetNewPass" type="password" placeholder="Nueva contraseña (mín. 8 caracteres)" style="background:var(--navy-soft);color:var(--text);border:1px solid var(--border);padding:8px 12px;border-radius:8px;font-size:0.84rem;min-width:240px;flex:1;" />
+        <button id="btnResetPass" class="primary" onclick="resetUserPassword()">Restablecer</button>
+      </div>
+      <div id="resetPassStatus" class="kpi-sub" style="margin-top:8px;">Revoca sesiones previas y desbloquea la cuenta si estaba bloqueada por intentos fallidos.</div>
+    </section>
   </main>
 
   <script>
@@ -663,6 +676,42 @@
       } finally {
         btn.disabled = false;
         btn.textContent = "Ejecutar Worker";
+      }
+    }
+
+    async function resetUserPassword() {
+      const email = document.getElementById("resetEmail").value.trim();
+      const newPassword = document.getElementById("resetNewPass").value;
+      const btn = document.getElementById("btnResetPass");
+      const statusEl = document.getElementById("resetPassStatus");
+      if (!email || newPassword.length < 8) {
+        statusEl.style.color = "var(--coral)";
+        statusEl.textContent = "Ingresa el correo y una nueva contraseña de al menos 8 caracteres.";
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Guardando…";
+      try {
+        const res = await fetch("/api/v1/monitor/reset-password", {
+          method: "POST",
+          headers: { ...getMonitorHeaders(), "Content-Type": "application/json" },
+          body: JSON.stringify({ email, new_password: newPassword }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          statusEl.style.color = "var(--coral)";
+          statusEl.textContent = data.mensaje || data.detail || `Error HTTP ${res.status}`;
+          return;
+        }
+        statusEl.style.color = "var(--teal)";
+        statusEl.textContent = `✓ ${data.mensaje}`;
+        document.getElementById("resetNewPass").value = "";
+      } catch (err) {
+        statusEl.style.color = "var(--coral)";
+        statusEl.textContent = "Error de conexión al restablecer contraseña.";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Restablecer";
       }
     }
 

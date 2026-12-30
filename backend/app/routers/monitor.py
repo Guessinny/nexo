@@ -2,13 +2,14 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, status
-from sqlalchemy import func, select
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
-from app.models import ActiveAlert, DeviceLocation, PointsLedger, RawSighting, User, UserDevice
-from app.security import ApiError
+from app.models import ActiveAlert, DeviceLocation, PointsLedger, RawSighting, RefreshToken, User, UserDevice
+from app.security import ApiError, hash_password
 from app.services.worker import purge_old_raw_sightings, run_processing_cycle
 
 router = APIRouter(prefix="/api/v1/monitor", tags=["Monitor & Cobertura"])
@@ -271,4 +272,37 @@ def get_device_route(mac_query: str, db: Session = Depends(get_db)):
             }
             for loc in locs
         ],
+    }
+
+
+class MonitorResetPasswordRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+@router.post("/reset-password", dependencies=[Depends(verify_monitor_key)])
+def monitor_reset_password(payload: MonitorResetPasswordRequest, db: Session = Depends(get_db)):
+    """Restablece la contraseña de un usuario (solo piloto/soporte, exige X-Monitor-Key)."""
+    email_norm = payload.email.strip().lower()
+    user = db.scalar(select(User).where(func.lower(User.email) == email_norm))
+    if user is None:
+        raise ApiError(
+            status.HTTP_404_NOT_FOUND,
+            "ERROR_USUARIO_NO_ENCONTRADO",
+            "No existe un usuario con ese correo.",
+        )
+
+    user.password_hash = hash_password(payload.new_password)
+    user.failed_login_attempts = 0
+    user.locked_until = None
+    db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user.id, RefreshToken.revoked.is_(False))
+        .values(revoked=True)
+    )
+    db.commit()
+    return {
+        "status": "OK",
+        "nickname": user.nickname,
+        "mensaje": f"Contraseña actualizada para {user.nickname} y sesiones previas cerradas.",
     }

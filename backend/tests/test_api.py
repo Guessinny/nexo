@@ -50,6 +50,17 @@ def test_register_login_refresh_and_lockout(client: TestClient):
     blocked = client.post("/api/v1/auth/login", json={"email": "luis@nexoapp.com", "password": "Password123!"})
     assert blocked.status_code == 423
 
+    # Restablecimiento desde Monitor desbloquea y cambia contraseña
+    rst = client.post(
+        "/api/v1/monitor/reset-password",
+        json={"email": "luis@nexoapp.com", "new_password": "NuevaPassword123!"},
+    )
+    assert rst.status_code == 200
+    assert rst.json()["status"] == "OK"
+    assert client.post("/api/v1/auth/login", json={"email": "luis@nexoapp.com", "password": "Password123!"}).status_code == 401
+    ok = client.post("/api/v1/auth/login", json={"email": "luis@nexoapp.com", "password": "NuevaPassword123!"})
+    assert ok.status_code == 200
+
 
 def test_mfa_totp_flow(client: TestClient):
     headers = _register_and_auth(client, email="mfa@nexoapp.com", nickname="mfa_user")

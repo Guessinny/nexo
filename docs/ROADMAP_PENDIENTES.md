@@ -29,6 +29,7 @@
 ---
 
 ## 📌 Pendientes Vigentes (para activar más adelante)
+- **Recuperación de contraseña en la app (`v0.7.0`+):** botón **`¿Olvidaste tu contraseña?`** con código temporal por correo (**Resend Free** o **SMTP Google Workspace** `lemuslink.com.mx`). *(Durante el piloto ya existe restablecimiento seguro desde el Monitor con `X-Monitor-Key`.)*
 - **Worker automático horario en producción:** configurar un cron gratuito externo que llame cada hora a `POST https://nexo-e0m0.onrender.com/api/v1/monitor/procesar` con el header `X-Monitor-Key` *(mientras tanto se ejecuta manualmente desde **`Ejecutar Worker`** en el Monitor)*.
 - **Filtros de eficiencia en Worker:** detectar y etiquetar **balizas fijas** (TVs, focos, LEDs) y evaluar descartar señales muy débiles (`RSSI < -95 dBm`).
 - **Dominio propio:** apuntar `api-nexo.lemuslink.com.mx` a Render mediante `CNAME`.
