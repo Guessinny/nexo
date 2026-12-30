@@ -140,12 +140,7 @@ def get_monitor_metrics(db: Session = Depends(get_db)):
             RawSighting.reporter_user_id,
             func.round(RawSighting.lat / step),
             func.round(RawSighting.lon / step),
-        )
-        .group_by(
-            RawSighting.reporter_user_id,
-            func.round(RawSighting.lat / step),
-            func.round(RawSighting.lon / step),
-        )
+        ).distinct()
     ).all()
     zonas_map: dict[str, int] = defaultdict(int)
     for uid, _gx, _gy in zone_rows:
