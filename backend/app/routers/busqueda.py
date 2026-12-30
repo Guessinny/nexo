@@ -25,6 +25,22 @@ def buscar_dispositivo(
     mac_hash = payload.mac_hash.strip().lower()
     costo = settings.search_cost_points
 
+    owned_device = db.scalar(
+        select(UserDevice).where(UserDevice.user_id == current_user.id, UserDevice.mac_hash == mac_hash)
+    )
+    if owned_device is None:
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "ERROR_DISPOSITIVO_NO_REGISTRADO",
+            "Solo puedes buscar dispositivos registrados en tu cuenta.",
+        )
+    if not owned_device.is_verified:
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "ERROR_DISPOSITIVO_NO_VERIFICADO",
+            "Debes verificar la propiedad de tu dispositivo antes de buscarlo.",
+        )
+
     balance = get_balance(db, current_user.id)
     if balance < costo:
         raise ApiError(
@@ -49,14 +65,11 @@ def buscar_dispositivo(
         reembolso = settings.search_refund_no_results
         add_points_entry(db, current_user.id, reembolso, reason="REEMBOLSO_SIN_RESULTADOS", reference_id=search_ref)
 
-        owned_device = db.scalar(
-            select(UserDevice).where(UserDevice.user_id == current_user.id, UserDevice.mac_hash == mac_hash)
-        )
         db.add(
             ActiveAlert(
                 id=str(uuid.uuid4()),
                 user_id=current_user.id,
-                device_id=owned_device.id if owned_device else None,
+                device_id=owned_device.id,
                 mac_hash=mac_hash,
                 expires_at=datetime.now(timezone.utc) + timedelta(days=settings.active_alert_days),
                 is_active=True,

@@ -146,8 +146,50 @@ def test_device_challenge_response_flow(client: TestClient):
     assert user["dispositivos_propios"][0]["is_verified"] is True
 
 
+def _register_and_verify_device(client: TestClient, headers: dict[str, str], alias: str, mac_hash: str) -> str:
+    created = client.post(
+        "/api/v1/dispositivos",
+        headers=headers,
+        json={"alias": alias, "mac_hash": mac_hash},
+    )
+    assert created.status_code == 201, created.text
+    dev_id = created.json()["id"]
+    ch = client.post(f"/api/v1/dispositivos/{dev_id}/challenge", headers=headers)
+    assert ch.status_code == 200, ch.text
+    code = ch.json()["challenge_code"]
+    vf = client.post(f"/api/v1/dispositivos/{dev_id}/verify", headers=headers, json={"observed_device_name": code})
+    assert vf.status_code == 200, vf.text
+    return dev_id
+
+
 def test_busqueda_insufficient_refund_and_found(client: TestClient, db_session: Session):
     headers = _register_and_auth(client, email="search@nexoapp.com", nickname="search_user")
+
+    # Sin registrar -> 403
+    unreg = client.post("/api/v1/busqueda", headers=headers, json={"mac_hash": "deadbeef12345678"})
+    assert unreg.status_code == 403
+    assert unreg.json()["codigo"] == "ERROR_DISPOSITIVO_NO_REGISTRADO"
+
+    # Registrado pero NO verificado -> 403
+    created = client.post(
+        "/api/v1/dispositivos",
+        headers=headers,
+        json={"alias": "Llaves Test", "mac_hash": "deadbeef12345678"},
+    )
+    assert created.status_code == 201
+    unver_id = created.json()["id"]
+    unver = client.post("/api/v1/busqueda", headers=headers, json={"mac_hash": "deadbeef12345678"})
+    assert unver.status_code == 403
+    assert unver.json()["codigo"] == "ERROR_DISPOSITIVO_NO_VERIFICADO"
+
+    # Verificar el dispositivo
+    ch = client.post(f"/api/v1/dispositivos/{unver_id}/challenge", headers=headers)
+    code = ch.json()["challenge_code"]
+    assert client.post(
+        f"/api/v1/dispositivos/{unver_id}/verify",
+        headers=headers,
+        json={"observed_device_name": code},
+    ).status_code == 200
 
     # Sin saldo -> 402
     low = client.post("/api/v1/busqueda", headers=headers, json={"mac_hash": "deadbeef12345678"})
@@ -165,7 +207,8 @@ def test_busqueda_insufficient_refund_and_found(client: TestClient, db_session: 
     assert miss.json()["alerta_activa_dias"] == 10
     assert client.get("/api/v1/usuario", headers=headers).json()["puntos_actuales"] == 490
 
-    # Insertar ubicación depurada y verificar búsqueda exitosa (costo 100)
+    # Registrar y verificar segundo equipo, insertar ubicación depurada -> búsqueda exitosa (costo 100)
+    _register_and_verify_device(client, headers, "Audífonos Test", "cafebabe12345678")
     db_session.add(
         DeviceLocation(
             mac_hash="cafebabe12345678",

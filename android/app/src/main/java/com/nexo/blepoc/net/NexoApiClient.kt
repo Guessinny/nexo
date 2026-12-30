@@ -25,7 +25,7 @@ data class CloudDevice(
 )
 
 /**
- * Cliente HTTP HTTPS (sin dependencias externas) para Nexo Android 0.5.0.
+ * Cliente HTTP HTTPS (sin dependencias externas) para Nexo Android 0.6.0.
  * - URL de producción fija (Render HTTPS)
  * - Timeout amplio (60 s) para despertar servidores Free Tier
  * - Renovación automática de sesión vía Refresh Token en todas las llamadas autenticadas
@@ -34,7 +34,7 @@ object NexoApiClient {
 
     const val DEFAULT_BASE_URL = "https://nexo-e0m0.onrender.com"
     const val PREFS_NAME = "nexo_cloud_prefs"
-    const val APP_VERSION = "0.5.0-pilot"
+    const val APP_VERSION = "0.6.0-pilot"
 
     private fun request(
         baseUrl: String,
