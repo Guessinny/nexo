@@ -1074,7 +1074,7 @@ private fun CloudSyncTab(savedRows: Int, onUploadedAndCleared: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         busy = true
-                        statusMsg = "Subiendo lotes a Nexo…"
+                        uploadStatusMsg = "Subiendo lotes a Nexo…"
                         scope.launch {
                             val resultText = withContext(Dispatchers.IO) {
                                 val rows = FieldStore(context).readPendingForUpload()
