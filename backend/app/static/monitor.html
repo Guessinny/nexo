@@ -335,6 +335,19 @@
 
     <section class="card">
       <div class="section-head">
+        <h2>Ranking Top 10 · Impacto de Voluntarios</h2>
+        <span class="badge">Pts por antena · Zonas · MACs únicas</span>
+      </div>
+      <table>
+        <thead>
+          <tr><th>#</th><th>Nickname</th><th>Pts Antena</th><th>Zonas</th><th>MACs Únicas</th><th>Reportes</th><th>Versión</th></tr>
+        </thead>
+        <tbody id="tblRanking"><tr><td colspan="7" class="empty">Sin voluntarios registrados aún.</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
         <h2>Soporte de Piloto · Restablecer Contraseña</h2>
         <span class="badge">Exige Clave Monitor</span>
       </div>
@@ -540,6 +553,27 @@
             <td>${u.registros_antena}</td>
           </tr>
         `).join("");
+      }
+
+      const tbRank = document.getElementById("tblRanking");
+      const rankList = m.ranking_top10 || [];
+      if (!rankList.length) {
+        tbRank.innerHTML = '<tr><td colspan="7" class="empty">Sin voluntarios registrados aún.</td></tr>';
+      } else {
+        tbRank.innerHTML = rankList.map((r) => {
+          const medal = r.posicion === 1 ? "🥇" : r.posicion === 2 ? "🥈" : r.posicion === 3 ? "🥉" : `#${r.posicion}`;
+          return `
+            <tr>
+              <td><strong>${medal}</strong></td>
+              <td><strong>${r.nickname}</strong></td>
+              <td><span class="badge">+${r.puntos_antena} pts</span></td>
+              <td>${r.zonas_cubiertas}</td>
+              <td>${r.macs_unicas}</td>
+              <td>${r.registros_antena}</td>
+              <td><span class="badge ${r.app_version.includes("0.4") ? "off" : ""}">${r.app_version}</span></td>
+            </tr>
+          `;
+        }).join("");
       }
     }
 

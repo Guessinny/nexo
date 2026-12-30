@@ -119,6 +119,65 @@ def get_monitor_metrics(db: Session = Depends(get_db)):
         key=lambda x: (-x["usuarios"], x["version"]),
     )
 
+    # Ranking Top 10 de voluntarios por impacto real (puntos por antena, zonas cubiertas y MACs únicas)
+    settings = get_settings()
+    step = settings.coverage_grid_degrees
+    pts_rows = db.execute(
+        select(PointsLedger.user_id, func.coalesce(func.sum(PointsLedger.delta), 0))
+        .where(PointsLedger.reason == "CONTRIBUCION_ANTENA")
+        .group_by(PointsLedger.user_id)
+    ).all()
+    pts_antena_map = {uid: int(total) for uid, total in pts_rows}
+
+    mac_rows = db.execute(
+        select(RawSighting.reporter_user_id, func.count(func.distinct(RawSighting.mac_hash)))
+        .group_by(RawSighting.reporter_user_id)
+    ).all()
+    macs_map = {uid: int(cnt) for uid, cnt in mac_rows}
+
+    zone_rows = db.execute(
+        select(
+            RawSighting.reporter_user_id,
+            func.round(RawSighting.lat / step),
+            func.round(RawSighting.lon / step),
+        )
+        .group_by(
+            RawSighting.reporter_user_id,
+            func.round(RawSighting.lat / step),
+            func.round(RawSighting.lon / step),
+        )
+    ).all()
+    zonas_map: dict[str, int] = defaultdict(int)
+    for uid, _gx, _gy in zone_rows:
+        zonas_map[uid] += 1
+
+    all_users = list(db.scalars(select(User)))
+    ranking_entries = [
+        {
+            "nickname": u.nickname,
+            "puntos_antena": pts_antena_map.get(u.id, 0),
+            "zonas_cubiertas": zonas_map.get(u.id, 0),
+            "macs_unicas": macs_map.get(u.id, 0),
+            "registros_antena": u.registros_antena,
+            "app_version": u.app_version or "≤ 0.4",
+            "antena_activa": u.antenna_active,
+        }
+        for u in all_users
+    ]
+    ranking_entries.sort(
+        key=lambda x: (
+            -x["puntos_antena"],
+            -x["zonas_cubiertas"],
+            -x["macs_unicas"],
+            -x["registros_antena"],
+            x["nickname"].lower(),
+        )
+    )
+    ranking_top10 = [
+        {"posicion": idx + 1, **entry}
+        for idx, entry in enumerate(ranking_entries[:10])
+    ]
+
     return {
         "status": "OK",
         "timestamp": now.isoformat(),
@@ -152,6 +211,7 @@ def get_monitor_metrics(db: Session = Depends(get_db)):
         ],
         "ingestas_por_dia": ingestas_por_dia,
         "versiones_app": versiones_app,
+        "ranking_top10": ranking_top10,
         "actividad_reciente": [
             {
                 "nickname": u.nickname,

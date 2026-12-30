@@ -307,6 +307,11 @@ def test_monitor_dashboard_metrics_and_coverage(client: TestClient, db_session: 
     assert len(m["ingestas_por_hora"]) == 12
     assert m["versiones_app"] == [{"version": "0.5.0-pilot", "usuarios": 1}]
     assert m["actividad_reciente"][0]["app_version"] == "0.5.0-pilot"
+    assert len(m["ranking_top10"]) == 1
+    assert m["ranking_top10"][0]["posicion"] == 1
+    assert m["ranking_top10"][0]["nickname"] == "mon_user"
+    assert m["ranking_top10"][0]["macs_unicas"] == 2
+    assert m["ranking_top10"][0]["zonas_cubiertas"] == 1
 
     cov = client.get("/api/v1/monitor/cobertura")
     assert cov.status_code == 200
